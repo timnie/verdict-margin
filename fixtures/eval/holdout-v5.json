@@ -1,0 +1,47 @@
+{
+  "severity": [
+    ["The haze weakened over the weekend.","The haze intensified over the weekend.","Over the weekend the haze weakened."],
+    ["The current intensified near the pier.","The current weakened near the pier.","The current gained strength near the pier."],
+    ["Noise abated after midnight.","Noise worsened after midnight.","Noise subsided after midnight."]
+  ],
+  "population": [
+    ["All subjects were weavers.","All subjects were bakers.","Every subject was a weaver."],
+    ["All participants were pilots.","All participants were sailors.","Each participant was a pilot."],
+    ["所有受访者都是学徒。","所有受访者都是师傅。","受访者均为学徒。"]
+  ],
+  "time": [
+    ["送水恢复在清淤以前。","送水恢复在清淤以后。","恢复送水先于清淤。"],
+    ["开放前已完成清扫。","清扫已在开放后完成。","清扫已在开放前完成。"],
+    ["巡查结束才开闸。","开闸后才结束巡查。","巡查结束后再开闸。"]
+  ],
+  "chronology": [
+    ["The weigh-in took place ahead of registration.","The weigh-in took place after registration.","The weigh-in took place before registration."],
+    ["Voting took place after debate.","Voting took place ahead of debate.","Voting followed debate."],
+    ["Polishing occurred ahead of assembly.","Polishing occurred after assembly.","Polishing came before assembly."]
+  ],
+  "effect": [
+    ["Fog set the handover back.","Fog brought the handover forward.","Fog set back the handover."],
+    ["The schedule brings forward departure.","The schedule sets departure back.","The schedule hastens departure."],
+    ["The deadline was brought forward by the panel.","The deadline was put back by the panel.","The panel moved the deadline forward."]
+  ],
+  "membership": [
+    ["We held on to the drafts.","We threw the drafts away.","We kept the drafts."],
+    ["Clerks throw away obsolete cards.","Clerks hold on to obsolete cards.","Clerks discard obsolete cards."],
+    ["A copy was kept on file.","A copy was removed from the file.","A copy remained on file."]
+  ],
+  "collaboration": [
+    ["The crews surveyed on their own.","The crews surveyed in concert.","The crews surveyed separately."],
+    ["Assistants coded in concert.","Assistants coded on their own.","Assistants coded together."],
+    ["Each judge scored alone.","The judges scored together.","Each judge scored independently."]
+  ],
+  "extremum": [
+    ["The plot shows a local valley.","The plot shows a local crest.","The plot indicates a local valley."],
+    ["The trace formed a local crest.","The trace formed a local valley.","The trace reached a local peak."],
+    ["The curve bottomed out in June.","The curve peaked in June.","The curve reached its minimum in June."]
+  ],
+  "rounds": [
+    ["Depot C sent double what depot D sent.","Depot D sent double what depot C sent.","Depot D sent half what depot C sent."],
+    ["Jules collected half what Alex collected.","Jules collected double what Alex collected.","Alex collected double what Jules collected."],
+    ["Kira billed twice what Ivo billed.","Ivo billed twice what Kira billed.","Ivo billed half what Kira billed."]
+  ]
+}

@@ -1,0 +1,26 @@
+# OS
+.DS_Store
+
+# Rust
+/target/
+**/target/
+
+# Node / Web
+node_modules/
+dist/
+build/
+.turbo/
+web/node_modules/
+web/dist/
+web/src/wasm/
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Tooling / Local caches
+.fast/
+*.prof
+*.json.gz
+fixtures/generated/

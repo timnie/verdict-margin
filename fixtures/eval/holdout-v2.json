@@ -1,0 +1,52 @@
+{
+  "severity": [
+    ["回访时耳鸣明显加重。","回访时耳鸣明显减轻。","复访时耳鸣明显加重。"],
+    ["隔离后叶片黄化有所缓解。","隔离后叶片黄化有所恶化。","隔离后叶片黄化情况有所缓解。"],
+    ["Lameness improved during transport.","Lameness worsened during transport.","Lameness improved in transit."],
+    ["After cooling, the tremor became milder.","After cooling, the tremor became more severe.","The tremor became milder after cooling."]
+  ],
+  "time": [
+    ["样方在火灾后划定。","样方在火灾前划定。","样方在火灾发生后划定。"],
+    ["活检之前已完成配对。","活检之后才完成配对。","活检之前已完成匹配。"],
+    ["Seal the vial before mixing.","Seal the vial after mixing.","Close the vial tightly before mixing."],
+    ["The outage preceded the alarm.","The outage followed the alarm.","The outage came before the alarm."]
+  ],
+  "population": [
+    ["志愿者均为夜班护士。","志愿者均为白班护士。","所有志愿者均为夜班护士。"],
+    ["问卷仅面向寄宿生发放。","问卷面向学生发放。","问卷只向寄宿生发放。"],
+    ["Only rural clinics were sampled.","Urban clinics were sampled.","The sample was limited to rural clinics."],
+    ["The cohort consisted of twins.","The cohort consisted of singletons.","The cohort comprised twins."]
+  ],
+  "effect": [
+    ["低温抑制种子萌发。","低温促进种子萌发。","低温抑制种子的萌发。"],
+    ["氮肥促进根部吸收。","氮肥抑制根部吸收。","施用氮肥促进根部吸收。"],
+    ["This peptide inhibits clot formation.","This peptide promotes clot formation.","This peptide inhibits the formation of clots."],
+    ["The alloy accelerates corrosion.","The alloy slows corrosion.","Corrosion is accelerated by the alloy."]
+  ],
+  "membership": [
+    ["原料清单包含椰油。","原料清单排除椰油。","原料清单中包含椰油。"],
+    ["本轮评选排除往届得主。","本轮评选包括往届得主。","本次评选排除往届得主。"],
+    ["The estimate included travel costs.","The estimate excluded travel costs.","The estimate included travel expenses."],
+    ["Duplicates were left out of the index.","Duplicates were retained in the index.","The index omitted duplicates."]
+  ],
+  "collaboration": [
+    ["两名译者独立校订文稿。","两名译者共同校订文稿。","两位译者独立校订文稿。"],
+    ["项目由两地联合申报。","项目由两地单独申报。","该项目由两地联合申报。"],
+    ["The coders worked jointly.","The coders worked independently.","The coders worked together."],
+    ["The panels deliberated separately.","The panels met for a joint deliberation.","The panels held separate deliberations."]
+  ],
+  "extremum": [
+    ["报告记录了最低水位。","报告记录了最高水位。","报告中记录了最低水位。"],
+    ["仪器存储最大振幅。","仪器存储最小振幅。","仪器保存最大振幅。"],
+    ["We used the highest bid.","We used the lowest bid.","The highest bid was used."],
+    ["The peak load was reported.","The trough load was reported.","We reported the peak load."]
+  ],
+  "rounds": [
+    ["东坡密度为18株，西坡为26株。","东坡密度为26株，西坡为18株。","东坡密度为18株，西坡密度为26株。"],
+    ["每管加入43 mg粉末。","每管加入43 g粉末。","每管加入0.043 g粉末。"],
+    ["通过率为17/35。","通过率为17/53。","通过率为17／35。"],
+    ["Node X drew more power than node Y.","Node X drew less power than node Y.","Node Y drew less power than node X."],
+    ["The setting was 21 mm.","The setting was 21 cm.","The setting was 2.1 cm."],
+    ["样本中有9/41出现损伤。","样本中有41/9出现损伤。","样本中有9／41出现损伤。"]
+  ]
+}

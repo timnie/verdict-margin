@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" id="meta-theme-color" content="#f8f6f2">
+  <meta name="description" content="Verdict Margin offline manuscript audit desk powered by Rust and WebAssembly.">
+  <script>(function(){var t=null;try{t=localStorage.getItem('ad-theme');}catch(e){}var osDark=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;var isDark=t==='dark'||(t!=='light'&&osDark);if(t==='light'||t==='dark'){var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=t;document.documentElement.dataset.theme=t;}var tc=document.getElementById('meta-theme-color');if(tc)tc.content=isDark?'#101114':'#f8f6f2';})();</script>
+  <title>Verdict Margin</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cstyle%3E.bg%7Bfill:%23f8f6f2;stroke:%23e2dfd8%7D.ink%7Bstroke:%231c1b19%7D.rule%7Bstroke:%231c1b19;opacity:.28%7D.acc%7Bstroke:%23c2492a%7D@media(prefers-color-scheme:dark)%7B.bg%7Bfill:%231b1c20;stroke:%2331333a%7D.ink%7Bstroke:%23f2f0ec%7D.rule%7Bstroke:%23f2f0ec;opacity:.34%7D.acc%7Bstroke:%23e07659%7D%7D%3C/style%3E%3Crect class='bg' x='1' y='1' width='30' height='30' rx='7' stroke-width='1.2'/%3E%3Cpath class='ink' d='M6.5 10.5h9M6.5 16h9M6.5 21.5h6' fill='none' stroke-width='2' stroke-linecap='round'/%3E%3Cpath class='rule' d='M18.5 7.5v17' fill='none' stroke-width='1.5' stroke-linecap='round'/%3E%3Cpath class='acc' d='M21.2 16.2l1.9 2 3.1-4.5' fill='none' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./src/styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content" data-i18n="skipToContent">跳至正文</a>
+  <header class="topbar">
+    <div class="topbar-left">
+      <button type="button" class="btn btn-ghost btn-icon topbar-sidebar-btn workbench-only" id="sidebar-toggle-btn" aria-pressed="true" data-i18n-aria="sidebarToggleAria" data-shortcut="T" aria-label="切换待审列表" title="切换待审列表 (T)">
+        <svg class="topbar-icon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2.2"/><path d="M5.75 2.75v10.5"/></svg>
+      </button>
+      <span class="topbar-sep workbench-only" aria-hidden="true"></span>
+      <svg class="brand-mark topbar-landing-only" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
+        <path d="M2.75 6.5h8.5M2.75 12h8.5M2.75 17.5h5.5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+        <path d="M14.25 4.25v15.5" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" opacity="0.34"/>
+        <path class="brand-mark-accent" d="M17 12.2l1.65 1.75 2.85-4.1" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="doc-title-pill" id="doc-title-pill">
+        <h1 class="doc-title" id="doc-title">Verdict Margin</h1>
+        <input type="text" class="doc-title-input" id="doc-title-input" hidden maxlength="120" autocomplete="off" spellcheck="false" data-i18n-aria="renameDocAria" aria-label="重命名文稿">
+        <svg class="doc-title-edit-icon" id="doc-title-edit-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M11.2 2.8a1.55 1.55 0 0 1 2.2 2.2L6 12.4 2.75 13.25 3.6 10l7.6-7.2z"/></svg>
+      </div>
+      <button type="button" class="btn btn-subtle round-btn" id="round-btn" hidden>R2</button>
+    </div>
+    <div class="topbar-right">
+      <button type="button" class="btn btn-ghost topbar-sample-cta" id="demo-audit-mine-btn" hidden data-i18n="demoAuditMineBtn">审我的稿件</button>
+      <div class="progress-meter workbench-only" id="progress-wrap" hidden>
+        <span class="progress-track" aria-hidden="true"><span class="progress-fill" id="progress-fill"></span></span>
+        <button type="button" class="progress-stat" id="progress-stat" aria-live="polite">待审 0</button>
+      </div>
+      <button type="button" class="btn btn-ghost" id="resume-btn" hidden data-i18n="resumeBtn">继续上次</button>
+      <button type="button" class="btn btn-ghost btn-icon topbar-hist-btn workbench-only" id="undo-btn" disabled data-i18n-aria="undoBtn" data-shortcut="⌘Z" aria-label="撤销" title="撤销 (⌘Z)">
+        <svg class="topbar-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 6.5 2 9l2.5 2.5M2.5 9h6.25a3.25 3.25 0 1 0 0-6.5H6.5"/></svg>
+      </button>
+      <button type="button" class="btn btn-ghost topbar-landing-only" id="landing-sample-btn" data-i18n="trySampleBtn">示例</button>
+      <a class="btn btn-ghost topbar-landing-only topbar-offline-btn" id="offline-dl-link" href="./verdict-margin-offline.html" download="verdict-margin-offline.html" data-i18n-aria="downloadOfflineBtn" aria-label="下载离线版 HTML" title="下载离线版 HTML">
+        <svg class="topbar-icon" viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 2.5v7.25M5.25 7.25 8 10l2.75-2.75M2.75 11.75v.75A1.5 1.5 0 0 0 4.25 14h7.5a1.5 1.5 0 0 0 1.5-1.5v-.75"/></svg>
+        <span class="topbar-btn-label" data-i18n="downloadOfflineShort">离线版</span>
+      </a>
+      <button type="button" class="btn btn-ghost btn-icon topbar-more-btn" id="more-btn" popovertarget="tools-menu" data-i18n-aria="moreBtn" aria-label="更多" title="更多">
+        <svg class="topbar-icon" viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><circle cx="3.25" cy="8" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="12.75" cy="8" r="1.25"/></svg>
+      </button>
+      <button type="button" class="btn btn-primary" tabindex="0" id="export-btn" aria-keyshortcuts="Control+Enter Meta+Enter" hidden data-i18n="exportBtn">下载审定稿</button>
+    </div>
+  </header>
+  <div id="tools-menu" popover class="tools-popover" role="menu">
+    <div class="menu-strip">
+      <div class="seg-group" role="group" aria-label="Language" id="locale-group">
+        <button type="button" class="seg-btn" data-locale="zh-CN" aria-pressed="true">简</button>
+        <button type="button" class="seg-btn" data-locale="zh-TW" aria-pressed="false">繁</button>
+        <button type="button" class="seg-btn" data-locale="en" aria-pressed="false">EN</button>
+      </div>
+      <button type="button" class="btn btn-icon" id="theme-btn" data-i18n-aria="toggleThemeAria" aria-label="切换深浅外观" title="切换深浅外观">
+        <svg class="icon-sun" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="8" cy="8" r="3.2"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg>
+        <svg class="icon-moon" viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M13.2 9.8A5.5 5.5 0 0 1 6.2 2.8a5.6 5.6 0 1 0 7 7z"/></svg>
+      </button>
+    </div>
+    <hr class="menu-sep workbench-only">
+    <button type="button" class="menu-item menu-item-split workbench-only" id="redo-btn" role="menuitem" disabled><span data-i18n="redoBtn">重做</span><kbd class="menu-kbd">⇧⌘Z</kbd></button>
+    <label class="rail-toggle menu-toggle menu-item-split workbench-only" id="auto-advance-wrap">
+      <span data-i18n="autoAdvanceOpt">自动下一条</span>
+      <input type="checkbox" class="apple-switch" id="auto-advance-check">
+    </label>
+    <label class="rail-toggle menu-toggle menu-item-split workbench-only" id="settings-xray-wrap">
+      <span data-i18n="xrayBtn">看原稿</span>
+      <input type="checkbox" class="apple-switch" id="settings-xray-check">
+    </label>
+    <button type="button" class="menu-item workbench-only" id="shortcuts-btn" role="menuitem" data-i18n="shortcutsTitle">键盘快捷键</button>
+    <hr class="menu-sep workbench-only">
+    <p class="menu-section-head workbench-only" data-i18n="filterBtn">筛选</p>
+    <button type="button" class="menu-item filter-opt workbench-only" id="filter-t1" aria-pressed="true"><span data-i18n="tier1Short">内容风险</span><span class="count-num" id="count-t1">0</span></button>
+    <button type="button" class="menu-item filter-opt workbench-only" id="filter-t2" aria-pressed="true"><span data-i18n="tier2Short">AI 套话</span><span class="count-num" id="count-t2">0</span></button>
+    <button type="button" class="menu-item filter-opt workbench-only" id="filter-t3" aria-pressed="false"><span data-i18n="tier3Short">措辞调整</span><span class="count-num" id="count-t3">0</span></button>
+    <hr class="menu-sep workbench-only">
+    <button type="button" class="menu-item workbench-only" id="rename-doc-menu-btn" role="menuitem" data-i18n="renameDocMenu">重命名文稿</button>
+    <button type="button" class="menu-item workbench-only" id="intake-btn" role="menuitem" data-i18n="importBtn">导入新稿…</button>
+    <button type="button" class="menu-item workbench-only" id="more-export-menu-btn" role="menuitem" data-i18n="moreExportMenu">导出选项…</button>
+    <a class="menu-item workbench-only" id="offline-dl-menu-link" role="menuitem" href="./verdict-margin-offline.html" download="verdict-margin-offline.html" data-i18n="downloadOfflineBtn">下载离线版 HTML</a>
+    <hr class="menu-sep">
+    <button type="button" class="menu-item workbench-only" id="batch-reject-reverted" role="menuitem" hidden data-i18n="batchRejectReverted">退回复发项</button>
+    <button type="button" class="menu-item workbench-only" id="batch-reject-slop" role="menuitem" data-i18n="batchRejectSlop">退回 AI 套话</button>
+    <button type="button" class="menu-item workbench-only" id="batch-accept-surface" role="menuitem" data-i18n="batchAcceptSurface">查看保留的措辞</button>
+    <button type="button" class="menu-item" id="rulebook-btn" role="menuitem" data-i18n="rulebookMenu">改稿规则…</button>
+    <hr class="menu-sep">
+    <button type="button" class="menu-item menu-item-danger workbench-only" id="reset-session-btn" role="menuitem" data-i18n="resetSession">重置本轮审阅…</button>
+    <button type="button" class="menu-item menu-item-danger" id="clear-local-btn" role="menuitem" data-i18n="clearLocalData">清除本机数据…</button>
+  </div>
+  <button type="button" class="btn btn-primary pin-float" id="pin-float" hidden data-i18n="pinBoundaryBtn">存为改稿规则</button>
+  <main id="main-content" class="workspace-shell" aria-busy="true">
+    <section class="landing-shell" id="landing-shell" aria-labelledby="landing-headline">
+      <div class="landing-resume" id="landing-resume" hidden>
+        <span id="landing-resume-text"></span>
+        <button type="button" class="btn btn-ghost" id="landing-resume-btn" data-i18n="resumeBtn">继续上次</button>
+      </div>
+      <header class="landing-hero-head">
+        <svg class="hero-brand-mark" viewBox="0 0 24 24" width="26" height="26" fill="none" aria-hidden="true">
+          <path d="M2.75 6.5h8.5M2.75 12h8.5M2.75 17.5h5.5" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/>
+          <path d="M14.25 4.25v15.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" opacity="0.32"/>
+          <path class="brand-mark-accent hero-mark-check" d="M17 12.2l1.65 1.75 2.85-4.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <h1 class="landing-headline" id="landing-headline" data-i18n="landingHeadline">审定，必然能够伴随你的一切想法</h1>
+      </header>
+      <section class="landing-exhibit editorial-column" id="landing-exhibit" aria-label="Verdict Margin live preview" data-active-idx="1">
+        <div class="stage-manuscript" id="stage-manuscript">
+          <div class="desk-spotlight" id="desk-spotlight" aria-hidden="true"></div>
+          <h2 class="desk-heading" id="spec-heading">第三章 方法与结果</h2>
+          <p class="desk-prose">
+            <span class="desk-ctx-long" id="spec-lead">2024年秋季在华东三省六所县域中学开展的追踪调查显示，在剔除缺勤超过四周以及转学的样本后，最终纳入回归分析的有效学生共412名，其中参与晚自习阅读陪伴计划的</span><span id="spec-before">实验组结业达标率为</span><button type="button" class="desk-live-mark" id="spec-span-0" data-mark-state="adopted" data-focused="false" aria-pressed="true">74.2%</button><span id="spec-mid">，对照组为61.0%；然而受限于</span><span class="desk-ctx-long" id="spec-mid-long">学校自主报名与</span><span id="spec-mid-tail">非随机分组设计，现有观测数据</span><button type="button" class="desk-live-mark" id="spec-span-1" data-mark-state="kept" data-focused="true" aria-pressed="false">尚不足以推断</button><span id="spec-after">该计划直接导致成绩提升</span><span class="desk-ctx-long" id="spec-tail">，这一方法论边界应在讨论章节完整保留，以便后续评审专家核查样本偏差与外推范围，避免过度解读单学期结果</span><span id="spec-end">。</span>
+          </p>
+        </div>
+        <div class="focus-verdict-bar" id="focus-verdict-bar">
+          <div class="verdict-bar-left">
+            <div class="focus-dots" role="tablist" aria-label="Revision points">
+              <button type="button" class="focus-dot" id="spec-tab-0" role="tab" aria-selected="false" aria-label="第 1 处改动"></button>
+              <button type="button" class="focus-dot" id="spec-tab-1" role="tab" aria-selected="true" aria-label="第 2 处改动"></button>
+            </div>
+            <div class="verdict-pair" id="verdict-pair" aria-live="polite"></div>
+          </div>
+          <div class="verdict-bar-right">
+            <button type="button" class="verdict-flip-btn" id="spec-toggle-btn">改用修改</button>
+            <button type="button" class="meta-link desk-continue" id="hero-try-partial-btn" data-i18n="heroTryWorkbenchBtn">在审阅台继续</button>
+          </div>
+        </div>
+      </section>
+      <div class="landing-launch" id="landing-intake-slot">
+        <div class="intake-surface" id="intake-surface">
+          <div class="next-round-banner" id="next-round-banner" hidden>
+            <span id="next-round-baseline-text"></span>
+            <button type="button" class="btn btn-ghost" id="unlock-orig-btn" data-i18n="unlockOrigBtn">更换底稿</button>
+          </div>
+          <div class="intake-grid" id="intake-grid">
+            <div class="intake-pane" id="orig-pane">
+              <label class="field-label" for="orig-file" data-i18n="origLabel">原稿</label>
+              <div class="dropzone" id="orig-dropzone">
+                <input type="file" multiple tabindex="0" id="orig-file" name="orig_file" accept=".docx,.md,.txt,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+                <span class="slot-tag" id="orig-slot-tag" aria-hidden="true">原稿</span>
+                <span class="dropzone-name" id="orig-file-name" data-i18n="dropHint">拖入或选择 .docx / .md / .txt</span>
+              </div>
+              <div class="file-preview" id="orig-preview" hidden></div>
+              <textarea id="orig-text" name="orig_text" class="text-input" rows="4" placeholder="粘贴原稿文字…" aria-label="Original text"></textarea>
+            </div>
+            <div class="intake-pane">
+              <label class="field-label" id="rev-pane-label" for="rev-file" data-i18n="revLabel">AI 改稿</label>
+              <div class="dropzone" id="rev-dropzone">
+                <input type="file" multiple tabindex="0" id="rev-file" name="rev_file" accept=".docx,.md,.txt,text/plain,text/markdown,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+                <span class="slot-tag" id="rev-slot-tag" aria-hidden="true">AI 改稿</span>
+                <span class="dropzone-name" id="rev-file-name" data-i18n="dropHint">拖入或选择 .docx / .md / .txt</span>
+              </div>
+              <div class="file-preview" id="rev-preview" hidden></div>
+              <textarea id="rev-text" name="rev_text" class="text-input" rows="4" placeholder="粘贴 AI 改稿文字…" aria-label="Revised text"></textarea>
+              <div class="strip-box" id="strip-ai-box" hidden>
+                <p class="strip-preview" id="strip-ai-preview"></p>
+                <div class="btn-group">
+                  <button type="button" class="btn btn-subtle" id="strip-ai-wrap-btn"></button>
+                  <button type="button" class="btn btn-ghost" id="strip-ai-undo-btn" hidden data-i18n="stripAiUndo">撤销忽略</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="intake-error" id="pair-warning" role="status" hidden></p>
+          <p class="intake-error" id="intake-error" role="alert" hidden></p>
+          <div class="intake-actions">
+            <div class="sample-row" id="intake-sample-row" hidden>
+              <button type="button" class="btn btn-ghost" id="intake-sample-btn" data-i18n="intakeTrySample">试用示例</button>
+            </div>
+            <button type="button" class="btn btn-ghost" id="swap-files" hidden></button>
+            <button type="button" class="btn btn-ghost landing-paste-btn" id="paste-toggle-btn" aria-expanded="false" data-i18n="pasteTextBtn">粘贴</button>
+            <button type="button" class="btn btn-primary" tabindex="0" id="run-audit-btn">选择原稿</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div id="workspace-wrap" hidden>
+      <div class="conflict-banner" id="history-banner" role="status" hidden>
+        <span id="history-warning"></span>
+        <button type="button" class="btn btn-subtle" id="history-download" data-i18n="historyDownload">下载旧记录</button>
+      </div>
+      <div class="conflict-banner" id="conflict-banner" role="alert" hidden>
+        <span id="conflict-banner-text"></span>
+        <button type="button" class="btn btn-primary" id="conflict-reload-btn" data-i18n="conflictReloadBtn">载入最新审阅</button>
+      </div>
+      <div class="cumul-banner" id="cumul-banner" hidden>
+        <span id="cumul-banner-text"></span>
+        <div class="btn-group">
+          <div class="seg-group" role="group" aria-label="Cumulative source" id="cumul-mode-group">
+            <button type="button" class="seg-btn" data-cumul-mode="final" aria-pressed="true" data-i18n="cumulModeFinal">审定版</button>
+            <button type="button" class="seg-btn" data-cumul-mode="raw" aria-pressed="false" data-i18n="cumulModeRaw">收到改稿</button>
+          </div>
+          <button type="button" class="btn btn-subtle" id="cumul-return-btn"></button>
+        </div>
+      </div>
+      <div class="workspace-grid" id="workspace-grid">
+        <div class="drawer-scrim" id="drawer-scrim" hidden></div>
+        <aside class="triage-sidebar" id="judge-pane" aria-label="Verdict Margin">
+          <div class="drawer-head mobile-only-item">
+            <span class="drawer-title" data-i18n="viewPendingTab">待审</span>
+            <button type="button" class="btn btn-ghost btn-icon drawer-close-btn" id="drawer-close-btn" data-i18n-aria="closeBtn" aria-label="关闭"><svg viewBox="0 0 16 16" width="13.5" height="13.5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+          </div>
+          <details class="struct-alerts" id="struct-alerts" hidden></details>
+          <div class="margin-rail" id="margin-rail"></div>
+          <div class="sidebar-foot" id="sidebar-foot">
+            <button type="button" class="sidebar-foot-link" id="scope-toggle-btn" hidden></button>
+            <div class="sidebar-foot-right">
+              <button type="button" class="sidebar-foot-link" id="sniper-btn" hidden></button>
+              <button type="button" class="sidebar-foot-link" id="sniper-folded-btn" hidden></button>
+            </div>
+          </div>
+        </aside>
+        <div class="paper-column">
+          <div class="paper-bar" id="paper-bar" hidden>
+            <span class="paper-bar-label" id="paper-bar-label"></span>
+            <button type="button" class="paper-bar-exit" id="paper-bar-exit" hidden data-i18n="exitOrigBtn">退出</button>
+          </div>
+          <div class="paper-stage" id="paper-stage">
+            <div class="paper-margin-bar is-active-bar" id="paper-margin-active" aria-hidden="true"></div>
+            <div class="paper-margin-bar is-hover-bar" id="paper-margin-hover" aria-hidden="true"></div>
+            <section class="completion-card" id="completion-card" hidden aria-live="polite"></section>
+            <article class="manuscript-paper" id="manuscript-paper" aria-label="Proofsheet"></article>
+          </div>
+        </div>
+      </div>
+      <div class="mobile-nav-sheet" id="mobile-nav-sheet" hidden role="region" aria-label="Review navigation">
+        <div class="mobile-sheet-meta">
+          <span class="mobile-sheet-label" id="mobile-sheet-label"></span>
+          <span class="mobile-sheet-pos" id="mobile-sheet-pos"></span>
+        </div>
+        <div class="mobile-sheet-actions">
+          <button type="button" class="btn btn-ghost btn-icon" id="mobile-prev-btn" data-i18n-aria="dockPrev" aria-label="上一条"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10l4-4 4 4"/></svg></button>
+          <button type="button" class="btn btn-ghost btn-icon" id="mobile-next-btn" data-i18n-aria="dockNext" aria-label="下一条"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
+          <button type="button" class="btn btn-ghost btn-icon" id="mobile-drawer-btn" data-i18n-aria="sidebarToggleAria" aria-label="切换待审列表"><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h7.5"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </main>
+  <dialog id="intake-dialog" class="modal-dialog" closedby="any" aria-labelledby="intake-title">
+    <div class="dialog-head">
+      <h2 id="intake-title" data-i18n="intakeTitle">导入原稿与改稿</h2>
+      <button type="button" class="btn btn-ghost btn-icon dialog-close-btn" data-close-dialog data-i18n-aria="closeBtn" aria-label="关闭" title="关闭"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="dialog-body" id="intake-dialog-slot"></div>
+  </dialog>
+  <dialog id="export-dialog" class="modal-dialog modal-export" closedby="any" aria-labelledby="export-title">
+    <div class="dialog-head">
+      <h2 id="export-title" data-i18n="exportTitle">导出审定稿</h2>
+      <button tabindex="0" type="button" class="btn btn-ghost btn-icon dialog-close-btn" data-close-dialog data-i18n-aria="closeBtn" aria-label="关闭" title="关闭"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="dialog-body">
+      <div class="checkout-summary" id="checkout-summary"></div>
+      <label class="pending-opt" id="export-pending-wrap" hidden>
+        <input tabindex="0" type="checkbox" id="export-include-pending">
+        <span id="export-include-pending-label">把未审改稿也写入导出（默认不写入）</span>
+      </label>
+      <details class="sheet-disclosure" id="struct-export-details" hidden>
+        <summary class="sweep-summary" id="struct-export-summary"></summary>
+        <div class="sweep-list" id="struct-export-list"></div>
+      </details>
+      <details class="sheet-disclosure" id="tier3-sweep-details">
+        <summary class="sweep-summary" id="tier3-sweep-summary"></summary>
+        <div class="sweep-list" id="tier3-sweep-list"></div>
+        <button tabindex="0" type="button" class="btn btn-subtle" id="sweep-adopt"></button>
+      </details>
+      <div class="export-primary-row">
+        <button tabindex="0" type="button" class="btn btn-primary" id="dl-clean-docx" data-i18n="dlFinalDocx">下载审定稿 (.docx)</button>
+        <button tabindex="0" type="button" class="btn btn-primary" id="dl-clean-text" data-i18n="dlFinalMd">下载审定稿 (.md)</button>
+      </div>
+      <details class="sheet-disclosure" id="more-exports-details">
+        <summary class="sweep-summary" id="more-exports-summary" data-i18n="moreExportsSummary">更多导出与下一轮</summary>
+        <div class="sheet-group more-exports-list">
+          <button tabindex="0" type="button" class="sheet-row-btn" id="next-round-btn" data-i18n="nextRoundBtn">开始下一轮</button>
+          <button tabindex="0" type="button" class="sheet-row-btn" id="dl-tracked-docx" data-i18n="dlTrackedDocx">Word 修订稿 (.docx)</button>
+          <button tabindex="0" type="button" class="sheet-row-btn" id="dl-clean-md-secondary" data-i18n="dlCleanText">审定稿 (.md)</button>
+          <button tabindex="0" type="button" class="sheet-row-btn" id="dl-feedback-md" data-i18n="dlFeedbackMd">下轮反馈 (.md)</button>
+          <button tabindex="0" type="button" class="sheet-row-btn" id="dl-skill-md" data-i18n="dlSkillMd">改稿规则 (.md)</button>
+          <button tabindex="0" type="button" class="sheet-row-btn" id="export-contract-btn" data-i18n="copyContractBtn">复制下轮规则</button>
+        </div>
+      </details>
+    </div>
+  </dialog>
+  <dialog id="confirm-dialog" class="modal-dialog modal-confirm" closedby="closerequest" aria-labelledby="confirm-title">
+    <div class="dialog-head">
+      <h2 id="confirm-title"></h2>
+    </div>
+    <div class="dialog-body">
+      <p class="confirm-lead" id="confirm-lead"></p>
+      <ul class="confirm-list" id="confirm-list" hidden></ul>
+      <p class="confirm-note" id="confirm-note" hidden></p>
+    </div>
+    <form method="dialog" class="dialog-foot">
+      <button type="submit" class="btn btn-subtle" value="cancel" id="confirm-cancel-btn" autofocus data-i18n="confirmCancelBtn">取消</button>
+      <button type="submit" class="btn btn-danger" value="confirm" id="confirm-ok-btn"></button>
+    </form>
+  </dialog>
+  <dialog id="rulebook-dialog" class="modal-dialog modal-export" closedby="any" aria-labelledby="rulebook-title">
+    <div class="dialog-head">
+      <h2 id="rulebook-title" data-i18n="rulebookTitle">改稿规则</h2>
+      <button type="button" class="btn btn-ghost btn-icon dialog-close-btn" data-close-dialog data-i18n-aria="closeBtn" aria-label="关闭" title="关闭"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="dialog-body">
+      <div class="rulebook-content" id="rulebook-body"></div>
+      <div class="sheet-group rulebook-actions-group">
+        <button type="button" class="sheet-row-btn" id="rb-record-btn" data-i18n="recordRoundBtn">将本轮记入规则</button>
+        <button type="button" class="sheet-row-btn" id="rb-contract-btn" data-i18n="copyContractBtn">复制下轮规则</button>
+        <button type="button" class="sheet-row-btn" id="import-skill-btn" data-i18n="importSkillBtn">导入规则 (.md)</button>
+        <button type="button" class="sheet-row-btn" id="bind-skill-btn" data-i18n="bindSkillBtn">绑定本地 SKILL.md</button>
+        <input type="file" id="import-skill-file" name="skill_file" accept=".md,text/markdown,text/plain" hidden>
+      </div>
+    </div>
+    <div class="dialog-foot rulebook-foot">
+      <div class="rulebook-export">
+        <select id="rb-export-format" name="rb_export_format" class="note-input rb-format-select" aria-label="Rule export format">
+          <option value="skill">SKILL.md</option>
+          <option value="claude">CLAUDE.md</option>
+          <option value="cursor">.cursorrules</option>
+        </select>
+        <button type="button" class="btn btn-primary" id="rb-dl-skill-btn">下载 SKILL.md</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="sniper-dialog" class="modal-dialog modal-sniper" closedby="any" aria-labelledby="sniper-title">
+    <div class="dialog-head">
+      <h2 id="sniper-title" data-i18n="sniperTitle">复核原意</h2>
+      <button type="button" class="btn btn-ghost btn-icon dialog-close-btn" data-close-dialog data-i18n-aria="closeBtn" aria-label="关闭" title="关闭"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="dialog-body">
+      <button type="button" class="btn btn-primary" id="sniper-sniff-btn" hidden data-i18n="sniperSniffFound">应用剪贴板里的复核结果</button>
+      <div class="sniper-scope-box">
+        <p class="sniper-scope-line" id="sniper-scope-line"></p>
+        <ul class="sniper-carry-list" id="sniper-carry-list"></ul>
+        <details class="sheet-disclosure sniper-preview-details" id="sniper-preview-details">
+          <summary class="sweep-summary" id="sniper-preview-summary"></summary>
+          <pre class="preview-code" id="sniper-preview-body"></pre>
+        </details>
+      </div>
+      <div class="sniper-panel" id="sniper-panel-copy">
+        <button type="button" class="btn btn-primary sniper-copy-btn" id="sniper-copy-btn"></button>
+        <label class="sniper-reply-label" for="sniper-reply-text" data-i18n="sniperReplyLabel">粘贴 AI 的完整回复</label>
+        <textarea id="sniper-reply-text" name="sniper_reply" class="text-input" rows="5"></textarea>
+        <button type="button" class="btn btn-subtle" id="sniper-apply-btn" data-i18n="sniperApplyReply">查看复核结果</button>
+      </div>
+      <details class="sheet-disclosure sniper-advanced-details" id="sniper-advanced-details">
+        <summary class="sweep-summary" data-i18n="sniperAdvancedSummary">高级：直连模型</summary>
+        <div class="sniper-panel sniper-advanced-panel" id="sniper-panel-direct">
+          <div class="sniper-dispatch-note" id="sniper-target-summary"></div>
+          <div class="sheet-group sheet-form-group">
+            <label class="sheet-form-row"><span class="sheet-form-label" data-i18n="sniperFieldProvider">服务商</span><select id="sniper-preset" name="sniper_preset" class="sheet-form-control" aria-label="Model preset">
+              <option value="deepseek">DeepSeek</option>
+              <option value="gemini">Gemini Flash</option>
+              <option value="openai">OpenAI</option>
+              <option value="ollama">Local Ollama</option>
+              <option value="custom">Custom</option>
+            </select></label>
+            <label class="sheet-form-row"><span class="sheet-form-label" data-i18n="sniperFieldEndpoint">接口地址</span><input type="url" id="sniper-endpoint" name="sniper_endpoint" class="sheet-form-control" spellcheck="false" autocomplete="off" placeholder="https://api.deepseek.com/v1/chat/completions" aria-label="Endpoint URL"></label>
+            <label class="sheet-form-row"><span class="sheet-form-label" data-i18n="sniperFieldModel">模型</span><input type="text" id="sniper-model" name="sniper_model" class="sheet-form-control" spellcheck="false" autocomplete="off" placeholder="deepseek-chat" aria-label="Model name"></label>
+            <label class="sheet-form-row"><span class="sheet-form-label" data-i18n="sniperFieldKey">API Key</span><input type="password" id="sniper-key" name="sniper_key" class="sheet-form-control" spellcheck="false" autocomplete="off" placeholder="仅存本机（Ollama 可留空）" aria-label="API key"></label>
+          </div>
+          <button type="button" class="btn btn-primary" id="sniper-run-btn" data-i18n="sniperRunBtn">发送复核材料</button>
+        </div>
+      </details>
+    </div>
+    <div class="dialog-foot" id="sniper-foot" hidden>
+      <span class="empty-state" id="sniper-status" role="status"></span>
+      <div class="btn-group">
+        <button type="button" class="btn btn-subtle" id="sniper-cancel-btn" hidden data-i18n="sniperCancelBtn">取消请求</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="shortcuts-dialog" class="modal-dialog modal-shortcuts" closedby="any" aria-labelledby="shortcuts-title">
+    <div class="dialog-head">
+      <h2 id="shortcuts-title" data-i18n="shortcutsTitle">键盘快捷键</h2>
+      <button type="button" class="btn btn-ghost btn-icon dialog-close-btn" data-close-dialog data-i18n-aria="closeBtn" aria-label="关闭" title="关闭"><svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" aria-hidden="true"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+    </div>
+    <div class="dialog-body shortcuts-hud-body">
+      <div class="shortcuts-col">
+        <p class="rule-head" data-i18n="shortcutsGroupReview">审阅判定</p>
+        <div class="sheet-group">
+          <div class="shortcut-hud-row"><span data-i18n="revertShort">保留原文</span><kbd class="keycap">R / −</kbd></div>
+          <div class="shortcut-hud-row"><span data-i18n="adoptShort">采用修改</span><kbd class="keycap">A / +</kbd></div>
+          <div class="shortcut-hud-row"><span data-i18n="shortcutStep">切换</span><kbd class="keycap">J K / ↑ ↓</kbd></div>
+          <div class="shortcut-hud-row"><span data-i18n="undoBtn">撤销</span><kbd class="keycap">Z / ⌘Z</kbd></div>
+          <div class="shortcut-hud-row"><span data-i18n="redoBtn">重做</span><kbd class="keycap">⇧⌘Z</kbd></div>
+        </div>
+      </div>
+      <div class="shortcuts-col">
+        <p class="rule-head" data-i18n="shortcutsGroupView">视图与编辑</p>
+        <div class="sheet-group">
+          <div class="shortcut-hud-row"><span data-i18n="editShort">手动改写</span><kbd class="keycap">E</kbd></div>
+          <div class="shortcut-hud-row"><span data-i18n="shortcutHoldXray">按住对照原稿</span><kbd class="keycap">Space</kbd></div>
+          <div class="shortcut-hud-row"><span data-i18n="deckBtn">专注模式</span><kbd class="keycap">T</kbd></div>
+          <div class="shortcut-hud-row"><span data-i18n="shortcutExportFocus">定位下载</span><kbd class="keycap">⌘ / Ctrl ↵</kbd></div>
+          <div class="shortcut-hud-row"><span data-i18n="shortcutEscape">关闭面板 / 退出专注</span><kbd class="keycap">Esc</kbd></div>
+        </div>
+      </div>
+    </div>
+  </dialog>
+  <div class="toast-bar" id="toast-bar" role="status" aria-live="polite" hidden></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+{
+  "relations": [
+    ["单药组优于联合组。","单药组劣于联合组。","联合组劣于单药组。"],
+    ["反应前的电阻大于反应后的电阻。","反应后的电阻大于反应前的电阻。","反应后的电阻小于反应前的电阻。"],
+    ["Salinity is higher than acidity.","Salinity is lower than acidity.","Acidity is lower than salinity."],
+    ["本次调查仅纳入一年级新生。","本次调查纳入全校学生。","本次调研仅纳入一年级新生。"],
+    ["干预仅适用于门诊人群。","干预适用于门诊和住院人群。","该干预仅适用于门诊人群。"],
+    ["北岸湿地扩张[71]，南岸湿地萎缩[83]。","北岸湿地扩张[83]，南岸湿地萎缩[71]。","北岸湿地扩大[71]，南岸湿地缩小[83]。"],
+    ["Yield rose [41], costs fell [59].","Yield rose [59], costs fell [41].","Yield increased [41], costs declined [59]."],
+    ["我们测量了呼气峰流量（PEF）。PEF在午后下降。","我们测量了呼气峰流量。PEF在午后下降。","我们测量了呼气峰流量（PEF）。PEF在下午下降。"],
+    ["本研究采用平均绝对误差（MAE）。训练后MAE下降。","本研究采用平均绝对误差（MAE）。训练后MSE下降。","本研究采用平均绝对误差（MAE）。训练后平均绝对误差下降。"],
+    ["干预组中部分病例得到缓解。","干预组中所有病例得到缓解。","干预组中部分病例有所缓解。"]
+  ],
+  "quantities": [
+    ["每袋净重为375 mg。","每袋净重为375 g。","每袋净重为0.375 g。"],
+    ["The path measured 42 mm.","The path measured 42 m.","The path measured 4.2 cm."],
+    ["每管加入75 μL。","每管加入75 mL。","每管加入0.075 mL。"],
+    ["试样质量为8.25 kg。","试样质量为825 kg。","试样质量为8250 g。"],
+    ["阳性样本占17/93。","阳性样本占17/39。","阳性样本占17 / 93。"],
+    ["合格率为23/85。","合格率为85/23。","合格率为23／85。"],
+    ["北区为36%，西区为51%。","北区为51%，西区为36%。","西区为51%，北区为36%。"],
+    ["冷藏为11%，常温为38%，加热为67%。","加热为11%，冷藏为38%，常温为67%。","加热为67%，冷藏为11%，常温为38%。"],
+    ["春夏两季分别采集47份和62份标本。","春夏两季分别采集62份和47份标本。","春、夏两季分别采集47份和62份标本。"],
+    ["The eastern and western sites yielded 31 and 49 samples, respectively.","The western and eastern sites yielded 31 and 49 samples, respectively.","The eastern and western sites supplied 31 and 49 samples, respectively."]
+  ],
+  "meaning": [
+    ["暴露后症状逐渐加重。","暴露后症状逐渐减轻。","暴露后症状逐步加重。"],
+    ["修复前已完成测量。","修复后已完成测量。","测量已在修复前完成。"],
+    ["冲洗可能降低污染率。","冲洗必然降低污染率。","冲洗或可降低污染率。"],
+    ["相关分析无法证实因果关系。","相关分析证实了因果关系。","相关分析不能证实因果关系。"],
+    ["两组差异未达到显著水平。","两组差异达到显著水平。","两组差异未达显著水平。"],
+    ["调查对象均为在读学生。","调查对象均为毕业生。","受访者均为在读学生。"],
+    ["The compound inhibits cell migration.","The compound promotes cell migration.","The compound impedes cell migration."],
+    ["No damage was observed after drying.","Damage was observed after drying.","No damage was seen after drying."],
+    ["The signal may reflect local rainfall.","The signal always reflects local rainfall.","The signal might reflect local rainfall."],
+    ["The  interval excludes zero.","The interval includes zero.","The interval excludes zero."],
+    ["The  teams worked independently.","The teams worked together.","The teams worked independently."],
+    ["We  recorded the minimum temperature.","We recorded the maximum temperature.","We recorded the minimum temperature."]
+  ],
+  "rounds": [
+    ["新样本中未观察到肝损伤。","新样本中观察到肝损伤。","在新样本中未观察到肝损伤。"],
+    ["试验仅纳入有病史的儿童。","试验纳入所有儿童。","本试验仅纳入有病史的儿童。"],
+    ["谷地为14%，山顶为79%。","山顶为14%，谷地为79%。","山顶为79%，谷地为14%。"],
+    ["每批添加123 mg。","每批添加123 g。","每批添加0.123 g。"],
+    ["Follow-up lasted 19 weeks.","Follow-up lasted 91 weeks.","Follow-up continued for 19 weeks."],
+    ["There was no association with sunlight.","There was an association with sunlight.","No association with sunlight was observed."]
+  ]
+}

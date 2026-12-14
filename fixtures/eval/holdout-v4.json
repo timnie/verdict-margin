@@ -1,0 +1,44 @@
+{
+  "time": [
+    ["密封早于冷藏。","密封晚于冷藏。","冷藏晚于密封。"],
+    ["备案晚于签约。","签约晚于备案。","签约早于备案。"],
+    ["首场降雪早于水库封冻。","水库封冻早于首场降雪。","水库封冻晚于首场降雪。"],
+    ["离港晚于退潮。","离港早于退潮。","退潮早于离港。"],
+    ["供电恢复在通车以前。","供电恢复在通车以后。","恢复供电先于通车。"]
+  ],
+  "chronology": [
+    ["A fracture appeared prior to unloading.","A fracture appeared subsequent to unloading.","A fracture appeared before unloading."],
+    ["Samples arrived subsequent to the outage.","Samples arrived prior to the outage.","Samples arrived after the outage."],
+    ["The valve closed prior to ignition.","The valve closed subsequent to ignition.","The valve shut prior to ignition."],
+    ["The alarm sounded subsequent to impact.","The alarm sounded prior to impact.","The alarm went off subsequent to impact."],
+    ["Rinsing took place ahead of drying.","Rinsing took place after drying.","Rinsing preceded drying."]
+  ],
+  "effect": [
+    ["Cold nights delayed germination.","Cold nights hastened germination.","Germination was delayed by cold nights."],
+    ["Rusting was hastened by moisture.","Rusting was delayed by moisture.","Moisture hastened rusting."],
+    ["The bypass hastens drainage.","The bypass delays drainage.","The bypass accelerates drainage."],
+    ["Dense clouds delay melting.","Dense clouds hasten melting.","Melting is delayed by dense clouds."],
+    ["The strike set back departure.","The strike brought departure forward.","The strike postponed departure."]
+  ],
+  "membership": [
+    ["The lab kept the slides.","The lab discarded the slides.","The lab retained the slides."],
+    ["The vouchers were discarded by the cashier.","The vouchers were kept by the cashier.","The cashier discarded the vouchers."],
+    ["Curators discard the duplicates.","Curators retain the duplicates.","Curators throw away the duplicates."],
+    ["The archive retains the receipts.","The archive discards the receipts.","The archive keeps the receipts."],
+    ["Staff held on to the raw tapes.","Staff threw away the raw tapes.","Staff preserved the raw tapes."]
+  ],
+  "collaboration": [
+    ["Both choirs rehearsed in isolation.","Both choirs rehearsed as a team.","Both choirs rehearsed separately."],
+    ["The guides trained as a team.","The guides trained in isolation.","The guides trained together."],
+    ["The jurors deliberated in isolation.","The jurors deliberated jointly.","The jurors deliberated separately."],
+    ["Inspectors travelled together.","Inspectors travelled in isolation.","Inspectors travelled as a group."],
+    ["Designers worked on their own.","Designers worked in concert.","Designers worked independently."]
+  ],
+  "rounds": [
+    ["Nora paid half as much as Ezra.","Ezra paid half as much as Nora.","Ezra paid twice as much as Nora."],
+    ["Mill J supplied twice as much as mill K.","Mill J supplied half as much as mill K.","Mill K supplied half as much as mill J."],
+    ["Rui sold twice as many as Hana.","Hana sold twice as many as Rui.","Hana sold half as many as Rui."],
+    ["Branch V spent half as much as branch G.","Branch V spent twice as much as branch G.","Branch G spent twice as much as branch V."],
+    ["Delta earned double what Sigma earned.","Sigma earned double what Delta earned.","Sigma earned half what Delta earned."]
+  ]
+}

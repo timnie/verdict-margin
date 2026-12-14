@@ -1,0 +1,56 @@
+{
+  "severity": [
+    ["By sunrise, the itching was less intense.","By sunrise, the itching was more intense.","At sunrise, the itching was less intense."],
+    ["The vibration became more severe at altitude.","The vibration became milder at altitude.","At altitude the vibration became more severe."],
+    ["潮汐侵蚀在冬季有所减轻。","潮汐侵蚀在冬季有所加重。","冬季的潮汐侵蚀有所减轻。"],
+    ["The storm weakened overnight.","The storm intensified overnight.","The storm lost strength overnight."]
+  ],
+  "time": [
+    ["卸货之前已核对封条。","卸货之后才核对封条。","卸货之前就已核对封条。"],
+    ["注浆后才安装支架。","注浆前就安装支架。","注浆之后才安装支架。"],
+    ["钻孔早于放样。","钻孔晚于放样。","放样晚于钻孔。"],
+    ["换班前，巡检记录已归档。","换班后，巡检记录才归档。","换班前，巡检记录已完成归档。"]
+  ],
+  "chronology": [
+    ["The chime was preceded by the flash.","The chime was followed by the flash.","The flash preceded the chime."],
+    ["The rehearsal follows the briefing.","The briefing follows the rehearsal.","The briefing precedes the rehearsal."],
+    ["The thaw came before the flood.","The thaw came after the flood.","The thaw preceded the flood."],
+    ["Shedding occurred prior to flowering.","Shedding occurred subsequent to flowering.","Shedding occurred before flowering."]
+  ],
+  "population": [
+    ["The study cohort comprised apprentices.","The study cohort comprised supervisors.","The study cohort consisted of apprentices."],
+    ["The reference group was composed of residents.","The reference group was composed of commuters.","The reference group comprised residents."],
+    ["研究对象为初次购房者。","研究对象为多次购房者。","本次研究对象为初次购房者。"],
+    ["All interviewees were farmers.","All interviewees were shopkeepers.","Every interviewee was a farmer."]
+  ],
+  "effect": [
+    ["The solvent slows crystallization.","Crystallization is accelerated by the solvent.","Crystallization is slowed by the solvent."],
+    ["Dry air accelerated ripening.","Dry air slowed ripening.","Dry air sped up ripening."],
+    ["遮阴抑制藻类繁殖。","遮阴促进藻类繁殖。","遮阴会抑制藻类繁殖。"],
+    ["The additive delayed curing.","The additive hastened curing.","The additive slowed curing."]
+  ],
+  "membership": [
+    ["Vacant plots were retained in the inventory.","Vacant plots were omitted from the inventory.","The inventory included vacant plots."],
+    ["The anthology excluded translations.","Translations were included in the anthology.","Translations were left out of the anthology."],
+    ["夏季班的名额包括旁听生。","夏季班的名额排除旁听生。","夏季班的名额包含旁听生。"],
+    ["We discarded the pilot records.","We kept the pilot records.","We removed the pilot records."]
+  ],
+  "collaboration": [
+    ["The negotiators voted separately.","The negotiators voted jointly.","The negotiators voted independently."],
+    ["The referees inspected independently.","The referees held a joint inspection.","The referees held separate inspections."],
+    ["两组专家共同撰写意见。","两组专家独立撰写意见。","两组专家联合撰写意见。"],
+    ["The architects worked in isolation.","The architects worked as a team.","The architects worked separately."]
+  ],
+  "extremum": [
+    ["We measured the trough voltage.","We measured the peak voltage.","The trough voltage was measured."],
+    ["The maximum depth was logged.","The minimum depth was logged.","We logged the maximum depth."],
+    ["储罐的最高温度已存档。","储罐的最低温度已存档。","储罐最高温度已存档。"],
+    ["The graph indicates a local crest.","The graph indicates a local valley.","The graph shows a local crest."]
+  ],
+  "rounds": [
+    ["Sector P generated more waste than sector Q.","Sector P generated less waste than sector Q.","Sector Q generated less waste than sector P."],
+    ["Line S had fewer delays than line T.","Line T had fewer delays than line S.","Line T had more delays than line S."],
+    ["Route H takes less travel time than route K.","Route H takes more travel time than route K.","Route K takes more travel time than route H."],
+    ["Mina earned twice as much as Luis.","Luis earned twice as much as Mina.","Luis earned half as much as Mina."]
+  ]
+}

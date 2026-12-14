@@ -1,0 +1,152 @@
+version = "0.3"
+
+[matching]
+strategy = "leftmost_longest"
+max_gap = 12
+gap_stop = "。！？!?\n"
+
+[qualifiers]
+words = [
+  "可能", "或许", "也许", "大概", "大致", "似乎", "看起来", "或可",
+  "在一定程度上", "一定程度上", "某种程度上", "部分地",
+  "一般而言", "一般来说", "通常", "往往", "多数情况下", "在…条件下",
+  "初步", "初步表明", "倾向于", "有望", "可望", "暗示",
+  "尚需", "有待", "有待进一步验证", "据推测", "推测",
+  "主要", "纯粹", "单纯", "仅", "僅", "only",
+  "或許", "也許", "看起來", "某種程度上", "一般來說", "多數情況下",
+  "在…條件下", "傾向於", "有待檢驗", "有待進一步驗證", "據推測",
+  "純粹", "單純",
+  "may", "might", "could", "perhaps", "possibly", "probably", "presumably",
+  "seem", "seems", "seemed", "appear", "appears", "appeared",
+  "suggest", "suggests", "suggested", "indicate", "indicates", "likely",
+  "to some extent", "to a certain extent", "in part", "partially",
+  "generally", "typically", "often", "tend to", "tends to", "tended to",
+  "tentatively", "preliminary", "preliminarily", "approximately", "roughly",
+  "mainly", "primarily", "largely",
+  "needs further verification", "remains to be seen", "under certain conditions",
+]
+
+[certainty]
+words = [
+  "必然", "必定", "一定", "显然", "明显", "毫无疑问", "无疑", "毋庸置疑",
+  "证明", "证实", "充分说明", "彻底", "完全", "根本上", "从根本上",
+  "始终", "总是", "唯一", "绝对", "直接", "决定性", "不可能",
+  "顯然", "明顯", "毫無疑問", "無疑",
+  "證明", "證實", "充分說明", "徹底", "從根本上",
+  "始終", "總是", "絕對", "決定性",
+  "inevitably", "inevitable", "certainly", "definitely", "clearly", "obviously",
+  "undoubtedly", "unquestionably", "without doubt",
+  "prove", "proves", "proved", "proving", "confirm", "confirms", "confirmed",
+  "demonstrate", "demonstrates", "demonstrated", "conclusively",
+  "completely", "entirely", "fundamentally", "always", "solely",
+  "absolutely", "directly", "decisive", "decisively", "impossible",
+]
+
+[correlation]
+words = [
+  "相关", "有关", "关联", "相联系", "伴随", "共变", "同时出现",
+  "相關", "有關", "關聯", "相聯繫", "伴隨", "共變", "同時出現",
+  "associated with", "correlated with", "correlate with", "correlates with",
+  "related to", "relate to", "relates to", "linked to", "linked with",
+  "connected to", "connected with", "accompanied by",
+  "co-occur", "co-occurs", "co-occurred",
+  "association between", "correlation between",
+]
+
+[causal]
+words = [
+  "导致", "造成", "引起", "引发", "使得", "促使", "决定了", "带来了",
+  "归因于", "是…的原因", "是…的结果",
+  "導致", "引發", "決定了", "帶來了", "歸因於", "是…的結果",
+  "cause", "causes", "caused", "causing",
+  "lead to", "leads to", "led to", "result in", "results in", "resulted in",
+  "trigger", "triggers", "triggered", "drive", "drives", "drove", "driven",
+  "determine", "determines", "determined",
+  "bring about", "brings about", "brought about",
+  "produce", "produces", "produced", "generate", "generates", "generated",
+  "increased", "increases", "raised", "raises", "reduced", "reduces",
+  "due to", "because of", "attributed to",
+]
+
+[connective]
+words = [
+  "因此", "因而", "从而", "所以", "于是", "由此", "进而", "故而", "由于", "可见",
+  "從而", "於是", "進而", "由於", "可見",
+  "therefore", "thus", "hence", "consequently", "accordingly", "as a result",
+  "furthermore", "moreover", "thereby", "because", "since",
+]
+
+[defensive]
+words = [
+  "当然", "诚然", "不可否认", "不容否认", "也要看到", "也应看到", "同时也要注意",
+  "不能一概而论", "辩证地看", "辩证地看待", "客观地说", "并非绝对", "仍存在一定局限",
+  "既有…也有", "在肯定…的同时", "虽然…但也",
+  "當然", "誠然", "不可否認", "不容否認", "也應看到", "同時也要注意",
+  "不能一概而論", "辯證地看", "辯證地看待", "客觀地說", "並非絕對",
+  "在肯定…的同時", "雖然…但也",
+  "of course", "admittedly", "undeniably", "to be sure", "granted",
+  "it should also be noted", "it should be noted",
+  "it must be acknowledged", "it is worth acknowledging",
+  "that said", "having said that", "on the one hand", "on the other hand",
+  "objectively speaking", "cannot be generalized",
+  "remains subject to limitations", "while acknowledging",
+]
+
+[slop]
+words = [
+  "值得注意的是", "值得一提的是", "需要指出的是", "不难看出", "由此可见",
+  "总而言之", "综上所述", "总的来说", "总之", "众所周知",
+  "在当今社会", "在当今时代", "随着…的不断发展", "随着…的快速发展", "随着…的发展",
+  "具有重要意义", "具有重要的理论意义和现实意义", "发挥着重要作用", "起到了…的作用",
+  "产生了深远影响", "提供了有力支撑", "奠定了坚实基础", "注入了新的活力",
+  "多维度", "全方位", "多层次", "深层次", "赋能", "助力", "抓手",
+  "不仅…而且…更", "首先…其次…最后",
+  "不難看出", "由此可見", "總而言之", "綜上所述", "總的來說", "總之", "眾所周知",
+  "在當今社會", "在當今時代", "隨著…的不斷發展", "隨著…的快速發展", "隨著…的發展",
+  "具有重要意義", "具有重要的理論意義和現實意義", "發揮著重要作用",
+  "產生了深遠影響", "提供了有力支撐", "奠定了堅實基礎",
+  "多維度", "多層次", "深層次", "賦能", "不僅…而且…更", "首先…其次…最後",
+  "it is worth noting", "it is noteworthy", "notably", "it is important to note",
+  "needless to say", "as is well known", "it can be seen that", "from this it can be seen",
+  "overall", "in summary", "in conclusion", "to sum up", "all in all",
+  "in today's society", "in today's world", "in the modern era",
+  "with the rapid development of", "with the continuous development of",
+  "important theoretical and practical implications", "theoretical and practical significance",
+  "plays a crucial role", "plays an important role", "plays a pivotal role",
+  "profound impact", "far-reaching implications",
+  "lays a solid foundation", "provides strong support", "injects new vitality",
+  "multifaceted", "holistic", "delve into", "delves into",
+  "tapestry", "underscore", "underscores", "pivotal", "landscape",
+  "synergy", "leverage", "foster", "testament to", "in light of the above",
+]
+
+[attribution]
+words = [
+  "用…的话说", "借用…的话说", "借…的话说", "按…的说法", "按照…的说法", "照…的说法",
+  "正如…所说", "正如…所言", "正如…指出", "如…所说", "如…所言", "在…看来",
+  "用…的話說", "借用…的話說", "借…的話說", "按…的說法", "按照…的說法", "照…的說法",
+  "正如…所說", "如…所說", "在…看來",
+  "according to", "in the words of",
+  "as … noted", "as … argued", "as … pointed out", "as … stated",
+  "from … perspective", "in … view",
+]
+
+[ignore]
+words = [
+  "可能性", "尽可能", "不可能性",
+  "相关研究", "相关文献", "相关工作", "相关部门", "相关政策", "相关系数", "相关性分析",
+  "有关研究", "有关部门", "有关规定",
+  "一定数量", "一定的", "做出决定", "决定权",
+  "证明材料",
+  "儘可能",
+  "相關研究", "相關文獻", "相關工作", "相關部門", "相關政策", "相關係數", "相關性分析",
+  "有關研究", "有關部門", "有關規定",
+  "一定數量", "做出決定", "決定權", "證明材料",
+  "as possible", "if possible", "where possible", "possibility", "possibilities",
+  "related work", "related studies", "related literature", "related research",
+  "correlation coefficient", "correlation analysis", "associated press",
+  "decision-making", "make a decision", "in general terms",
+  "overall sample", "overall score", "overall rate", "overall average",
+  "direct quote", "direct observation", "cause of death", "root cause",
+  "in may", "of may", "by may",
+]

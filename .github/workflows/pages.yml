@@ -1,0 +1,48 @@
+name: Deploy Verdict Margin to GitHub Pages
+
+# Optional workflow; the live preview is hosted by the separate static-artifact repository.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/configure-pages@v5
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - name: Install wasm-bindgen-cli
+        run: |
+          WB_VER=$(python3 -c "import re; m=re.search(r'name = \"wasm-bindgen\"\nversion = \"([^\"]+)\"', open('Cargo.lock').read()); print(m.group(1))")
+          cargo install --locked wasm-bindgen-cli --version "=$WB_VER"
+      - name: Build WASM and Web Bundle
+        run: |
+          pnpm --dir web install --frozen-lockfile
+          pnpm --dir web run build:wasm
+          pnpm --dir web run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web/dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
