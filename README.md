@@ -2,7 +2,7 @@
 
 AI 改稿后，逐处核对哪里改了原意，决定哪些改动写回 Word。适合论文、研报和其他不能把数字、结论或限定条件改错的稿件。
 
-**[在线试用](https://timnie.github.io/verdict-margin-preview/)** · [直接看局部采纳示例](https://timnie.github.io/verdict-margin-preview/?demo=partial) · [单文件离线版](https://timnie.github.io/verdict-margin-preview/verdict-margin-offline.html)（另存网页后，断网也能打开）
+**[在线试用](https://timnie.github.io/verdict-margin/)** · [直接看局部采纳示例](https://timnie.github.io/verdict-margin/?demo=partial) · [单文件离线版](https://timnie.github.io/verdict-margin/verdict-margin-offline.html)（另存网页后，断网也能打开）
 
 ## 一句话里，也能只改一处
 
@@ -38,7 +38,7 @@ pnpm --dir web run build:offline
 pnpm --dir web run preview -- --host 127.0.0.1 --port 4173
 ```
 
-网页与离线 HTML 均输出到 `web/dist/`。GitHub Pages 只托管静态产物；源码和构建说明在本仓库。
+网页与离线 HTML 均输出到 `web/dist/`。本仓库的 `main` 通过 CI 后，GitHub Pages 自动发布同一份网页与离线构建。
 
 提交前检查默认净稿与预览的一致性，并实际跑浏览器导出。完整 Rust、语义样本和 Word 回归命令见 [CI](.github/workflows/ci.yml)，产品边界见 [规格](docs/SPEC.md)。
 
