@@ -8,7 +8,7 @@
 // and offline single-file HTML bundle verification — all with 0 console errors.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -125,13 +125,21 @@ const chrome = spawn(findChrome(), [
   '--no-default-browser-check',
   '--window-size=1440,900',
   'about:blank',
-], { stdio: 'ignore' });
+], { stdio: 'ignore', detached: true });
+const chromeExited = new Promise((resolve) => {
+  chrome.once('exit', resolve);
+  chrome.once('error', resolve);
+});
+let browserCdp;
+let cdp;
 
 try {
   await waitForPort(port);
+  const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+  browserCdp = await connectCdp(version.webSocketDebuggerUrl);
   const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
   const pageTarget = targets.find((t) => t.type === 'page') ?? targets[0];
-  const cdp = await connectCdp(pageTarget.webSocketDebuggerUrl);
+  cdp = await connectCdp(pageTarget.webSocketDebuggerUrl);
   const errors = [];
   await cdp.send('Page.enable');
   await cdp.send('Runtime.enable');
@@ -474,13 +482,25 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   }
 
   assert.deepEqual(errors, [], `Console/page errors: ${errors.join('; ')}`);
-  console.log('Verdict Margin E2E suite: PASS (13/13 scenarios, Word parity, multi-tab conflict, offline bundle, 0 console errors)');
-  cdp.close();
 } finally {
-  if (chrome.exitCode === null && chrome.signalCode === null) {
-    const exited = once(chrome, 'exit');
-    if (chrome.kill('SIGKILL')) await exited;
+  try {
+    if (browserCdp && chrome.exitCode === null && chrome.signalCode === null) {
+      // Chrome closes its profile and workers before exiting. CDP may close
+      // the socket before replying, so wait on the process, not the command.
+      void browserCdp.send('Browser.close').catch(() => {});
+      await Promise.race([chromeExited, delay(3000, undefined, { ref: false })]);
+    }
+    if (chrome.pid) {
+      // This is a detached group belonging only to the test browser.
+      try { process.kill(-chrome.pid, 'SIGKILL'); }
+      catch (error) { if (error.code !== 'ESRCH') throw error; }
+      await chromeExited;
+    }
+  } finally {
+    cdp?.close();
+    browserCdp?.close();
+    srv.close();
   }
-  srv.close();
-  rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
+console.log('Verdict Margin E2E suite: PASS (13/13 scenarios, Word parity, multi-tab conflict, offline bundle, 0 console errors)');
