@@ -97,7 +97,6 @@ let toastHold = false;
 let toastDismissMs = 2600;
 let settleTimer: number | undefined;
 let mergedHashTimer: number | undefined;
-let persistTimer: number | undefined;
 let persistChain: Promise<void> = Promise.resolve();
 let persistInFlight = false;
 interface PendingPersist { epoch: number; key: string; rollbacks: Array<() => void>; }
@@ -105,8 +104,6 @@ let pendingPersist: PendingPersist | null = null;
 const cancelPendingPersist = (): void => {
   clearTimeout(mergedHashTimer);
   mergedHashTimer = undefined;
-  clearTimeout(persistTimer);
-  persistTimer = undefined;
   pendingPersist = null;
 };
 const hideToast = (): void => {
@@ -499,21 +496,7 @@ async function drainPersistQueue(): Promise<void> {
   }
 }
 
-function kickPersistDrain(): void {
-  clearTimeout(persistTimer);
-  persistTimer = undefined;
-  if (!pendingPersist || persistInFlight) return;
-  persistInFlight = true;
-  persistChain = persistChain
-    .catch(() => {})
-    .then(drainPersistQueue)
-    .finally(() => {
-      persistInFlight = false;
-      if (pendingPersist) kickPersistDrain();
-    });
-}
-
-function persist(onConflictRollback?: () => void, skipHashSchedule = false, immediate = false): void {
+function persist(onConflictRollback?: () => void, skipHashSchedule = false): void {
   const r = state.round;
   if (!r || state.cumulativeView || state.tabConflict || state.meta.isBuiltInSample) return;
   const epoch = state.sessionEpoch;
@@ -524,11 +507,15 @@ function persist(onConflictRollback?: () => void, skipHashSchedule = false, imme
     pendingPersist = { epoch, key, rollbacks: onConflictRollback ? [onConflictRollback] : [] };
   }
   if (!skipHashSchedule) scheduleMergedHash(epoch, key);
-  if (immediate) {
-    kickPersistDrain();
-  } else if (!persistInFlight) {
-    clearTimeout(persistTimer);
-    persistTimer = window.setTimeout(kickPersistDrain, 50);
+  if (!persistInFlight) {
+    persistInFlight = true;
+    persistChain = persistChain
+      .catch(() => {})
+      .then(drainPersistQueue)
+      .finally(() => {
+        persistInFlight = false;
+        if (pendingPersist) persist(undefined, true);
+      });
   }
 }
 
@@ -1207,7 +1194,7 @@ function rememberDelivery(version: Delivery): void {
   syncChrome();
   if (dlgs.export.open) byId('next-round-btn').textContent = tr(state.locale, 'fromDelivery', state.roundNum + 1);
   patchMergedHashQuietly(state.sessionEpoch, roundKey(), version.text);
-  persist(undefined, true, true);
+  persist(undefined, true);
 }
 
 function currentVersion(r: Round): Delivery {
@@ -1244,7 +1231,7 @@ function advanceRound(r: Round, version: Delivery): void {
   const { text: mergedText, word: nextOrigDocx } = version;
   clearTimeout(mergedHashTimer);
   patchMergedHashQuietly(state.sessionEpoch, roundKey(), mergedText);
-  persist(undefined, true, true);
+  persist(undefined, true);
   const chain: ChainParent = { previous: version.claims, parentKey: roundKey(), rootOrigText: state.rootOrigText ?? r.tape.orig, roundNum: state.roundNum };
   if (dlgs.export.open) dlgs.export.close();
   if (nextOrigDocx) {
@@ -1848,10 +1835,6 @@ function wireControls(): void {
     const ctx = ctxOf();
     if (ctx && !workspaceWrapEl.hidden) syncPaperMarginBarOnly(paperEl, state.spans, ctx);
   }, { passive: true });
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden' && pendingPersist) kickPersistDrain();
-  });
-  window.addEventListener('pagehide', () => { if (pendingPersist) kickPersistDrain(); });
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => syncThemeChrome());
   window.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || !state.round) return;

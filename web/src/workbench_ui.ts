@@ -593,6 +593,7 @@ function getRailController(rail: HTMLElement): RailController {
     });
 
     rail.addEventListener('scroll', () => {
+      c.scrollTop = rail.scrollTop;
       if (!c.virtualized || c.entries.length === 0) return;
       if (c.scrollRaf) return;
       c.scrollRaf = window.requestAnimationFrame(() => {
@@ -766,26 +767,40 @@ export function renderTriageSidebar(
       ctrl.metrics.measuredRow = false;
       ctrl.metrics.measuredHead = false;
       ctrl.metrics.measuredHeadAction = false;
+    } else {
+      ctrl.scrollTop = els.rail.scrollTop;
     }
 
     // Ensure virtual track height is set BEFORE adjusting scrollTop so programmatic scroll clamps accurately.
     if (ctrl.virtualized) {
-      ctrl.track.style.height = `${Math.ceil(ctrl.totalHeight)}px`;
+      const nextH = `${Math.ceil(ctrl.totalHeight)}px`;
+      if (ctrl.track.style.height !== nextH) ctrl.track.style.height = nextH;
     } else if (ctrl.track.style.height) {
       ctrl.track.style.height = '';
     }
 
     const viewH = ctrl.viewportHeight > 0 ? ctrl.viewportHeight : (els.rail.clientHeight || 760);
     if (ctrl.viewportHeight === 0 && viewH > 0) ctrl.viewportHeight = viewH;
-    const maxScroll = Math.max(0, Math.ceil(ctrl.totalHeight + ctrl.metrics.padTop + 16 - viewH));
-    if (ctrl.scrollTop > maxScroll) {
-      ctrl.scrollTop = maxScroll;
-      els.rail.scrollTop = maxScroll;
+    if (ctrl.virtualized) {
+      const maxScroll = Math.max(0, Math.ceil(ctrl.totalHeight + ctrl.metrics.padTop + 16 - viewH));
+      if (ctrl.scrollTop > maxScroll) {
+        ctrl.scrollTop = maxScroll;
+        els.rail.scrollTop = maxScroll;
+      }
     }
 
     if (navChanged && activeIdx >= 0) {
-      const itemTop = ctrl.metrics.padTop + ctrl.offsets[activeIdx];
-      const itemBottom = itemTop + ctrl.metrics.rowHeight;
+      const activeEntry = entries[activeIdx];
+      const mountedRow = !ctrl.virtualized && activeEntry.kind === 'row'
+        ? ctrl.mountedRows.get(activeEntry.change.id)?.el
+        : null;
+      const itemTop = mountedRow && mountedRow.offsetHeight > 0
+        ? mountedRow.offsetTop
+        : ctrl.metrics.padTop + ctrl.offsets[activeIdx];
+      const itemH = mountedRow && mountedRow.offsetHeight > 0
+        ? mountedRow.offsetHeight
+        : ctrl.metrics.rowHeight;
+      const itemBottom = itemTop + itemH;
       const curScroll = ctrl.scrollTop;
       if (itemTop < curScroll + 8) {
         const nextScroll = Math.max(0, Math.round(itemTop - 8));
