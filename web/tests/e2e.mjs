@@ -245,6 +245,7 @@ try {
   assert.equal(swCheck.registered, true, 'service worker ./sw.js must register and activate cleanly over HTTP');
   assert.ok(swCheck.cached.some((p) => p.endsWith('/index.html')), `SW cache missing index.html: ${swCheck.cached.join(', ')}`);
   assert.ok(swCheck.cached.some((p) => /\/assets\/index-.*\.js$/.test(p)), `SW cache missing entry JS: ${swCheck.cached.join(', ')}`);
+  assert.ok(swCheck.cached.some((p) => /\/assets\/samples-.*\.js$/.test(p)), `SW cache missing lazy samples JS: ${swCheck.cached.join(', ')}`);
   assert.ok(swCheck.cached.some((p) => /\/assets\/ad_wasm_bg-.*\.wasm$/.test(p)), `SW cache missing WASM: ${swCheck.cached.join(', ')}`);
 
   // 1. Landing open-gallery specimen flip & partial handoff

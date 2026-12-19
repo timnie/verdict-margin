@@ -1,6 +1,7 @@
 const CACHE_PREFIX = 'verdict-margin-';
 const CACHE = `${CACHE_PREFIX}v1`;
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
+const CHUNK_RE = /\.\/[A-Za-z0-9._-]+-[A-Za-z0-9_-]{6,}\.(?:js|wasm|css)/g;
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -9,7 +10,18 @@ self.addEventListener('install', (event) => {
     const html = await cache.match('./index.html');
     if (html) {
       const assets = [...new Set((await html.text()).match(/\.\/assets\/[A-Za-z0-9._-]+/g) || [])];
-      if (assets.length) await cache.addAll(assets).catch(() => {});
+      if (assets.length) await Promise.allSettled(assets.map((u) => cache.add(u)));
+      const seen = new Set(assets);
+      const extra = [];
+      for (const u of assets.filter((a) => a.endsWith('.js'))) {
+        const js = await cache.match(u);
+        if (!js) continue;
+        for (const m of (await js.text()).match(CHUNK_RE) || []) {
+          const sibling = `./assets/${m.slice(2)}`;
+          if (!seen.has(sibling)) { seen.add(sibling); extra.push(sibling); }
+        }
+      }
+      if (extra.length) await Promise.allSettled(extra.map((u) => cache.add(u)));
     }
     await self.skipWaiting();
   })());
@@ -40,7 +52,13 @@ self.addEventListener('fetch', (event) => {
       const cache = await caches.open(CACHE);
       try {
         const res = await fetch(request);
-        if (cacheable(res)) cache.put(request, res.clone());
+        if (cacheable(res)) {
+          cache.put(request, res.clone());
+          if (rel === '' || rel === 'index.html') {
+            cache.put('./', res.clone());
+            cache.put('./index.html', res.clone());
+          }
+        }
         return res;
       } catch {
         return (await cache.match(request)) || (await cache.match('./index.html')) || (await cache.match('./')) || Response.error();
@@ -51,9 +69,13 @@ self.addEventListener('fetch', (event) => {
       const cache = await caches.open(CACHE);
       const hit = await cache.match(request);
       if (hit) return hit;
-      const res = await fetch(request);
-      if (cacheable(res)) cache.put(request, res.clone());
-      return res;
+      try {
+        const res = await fetch(request);
+        if (cacheable(res)) cache.put(request, res.clone());
+        return res;
+      } catch {
+        return Response.error();
+      }
     })());
   } else {
     event.respondWith((async () => {
