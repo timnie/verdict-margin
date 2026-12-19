@@ -65,9 +65,9 @@ All metrics below are empirically reproduced by the repository's built-in benchm
 - **Engine Throughput & Footprint** (`node web/tests/measure.mjs`, synthetic long `.docx` corpus):
   - **50,000-char `.docx`**: **13.6 ms** steady median full audit (41.2 ms cold), **3.5 ms** surgical OOXML write-back, **7.1 ms** rule refresh.
   - **100,000-char `.docx`**: **26.9 ms** steady median full audit, **6.3 ms** surgical OOXML write-back.
-  - **WASM & Offline Bundle**: `ad_wasm_bg.wasm` is **1,048.0 kB raw / 409.2 kB gzip** (**−21.0% raw / −20.0% gzip** vs initial release); the zero-dependency standalone `verdict-margin-offline.html` embeds the full Rust/WASM engine in **1,778.8 KiB** (`1.82 MB`).
+  - **WASM & Offline Bundle**: `ad_wasm_bg.wasm` is **1,048.0 kB raw / 409.2 kB gzip** (**−21.0% raw / −20.0% gzip** vs initial release); the zero-dependency standalone `verdict-margin-offline.html` embeds the full Rust/WASM engine in **1,780.3 KiB** (`1.82 MB`).
 - **Frontend Footprint & Long-Doc Responsiveness** (live Chrome with virtualized sidebar & incremental proofsheet patching):
-  - Zero frontend frameworks (vanilla TypeScript + CSS): **92.6 kB gzip** initial app shell (`25.2 kB` HTML+CSS + `67.5 kB` JS).
+  - Zero frontend frameworks (vanilla TypeScript + CSS): **93.0 kB gzip** initial app shell (`25.4 kB` HTML+CSS + `67.6 kB` JS).
   - **50,000-char `.docx`**: **2,904** total DOM nodes (sidebar virtualized to 22 rows / 115 nodes), **78.6 ms** mount, **1.8 ms JS / 8.1 ms TaskDuration** p50 per verdict click.
   - **100,000-char `.docx`**: **5,143** total DOM nodes (sidebar stays at 22 rows / 115 nodes), **69.6 ms** mount, **2.0 ms JS / 9.4 ms TaskDuration** p50 per verdict click (comfortably inside the 16 ms 60fps frame budget).
 - **Semantic Recall, Complex OOXML Fidelity & Zero-Leakage Gates** (enforced on every CI run):
@@ -76,7 +76,7 @@ All metrics below are empirically reproduced by the repository's built-in benchm
   - `score_eval.mjs` (80 bilingual zh-CN / en hard eval cases): **F1 = 100%, FPR = 0%**.
   - `real_world_check.mjs` (31,798-char real-world long-doc noise check): **0.00 FP / 10k chars**, 4/4 slot pairing PASS.
   - `preview_export_parity.mjs`: all 554 changes in the 50k `.docx` match byte for byte between UI preview and exported clean Word output.
-  - Complex OOXML torture suite (`crates/ad-core/tests/invariants/ooxml_complex.rs`, incl. 128-case `proptest`): nested/merged tables, pre-existing `w:ins`/`w:del` tracked changes, headers/footers/footnotes/endnotes, OMML math (`m:oMath`), `mc:AlternateContent` textboxes, legacy non-UTF-8 ZIP media names, and trailing EOCD padding — zero XML corruption; `web/tests/e2e.mjs` passes **13/13 scenarios with 0 console errors**.
+  - Complex OOXML torture suite (`crates/ad-core/tests/invariants/ooxml_complex.rs`, incl. 128-case `proptest`): nested/merged tables, pre-existing `w:ins`/`w:del` tracked changes, headers/footers/footnotes/endnotes, OMML math (`m:oMath`), `mc:AlternateContent` textboxes, legacy non-UTF-8 ZIP media names, and trailing EOCD padding — zero XML corruption; `web/tests/e2e.mjs` passes **14/14 scenarios with 0 console errors** (including a11y, WASM gzip ceiling, PWA/SW offline cache, and virtualized 80-item sidebar gates).
 
 ---
 

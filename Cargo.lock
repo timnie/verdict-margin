@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "ad-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ad-core",
  "serde",
@@ -15,7 +15,7 @@ dependencies = [
 
 [[package]]
 name = "ad-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "aho-corasick",
  "basic-toml",
@@ -32,7 +32,7 @@ dependencies = [
 
 [[package]]
 name = "ad-mcp"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ad-core",
  "serde",
@@ -41,7 +41,7 @@ dependencies = [
 
 [[package]]
 name = "ad-wasm"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ad-core",
  "serde_json",

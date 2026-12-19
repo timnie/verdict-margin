@@ -67,9 +67,9 @@ AI 润色长文时，最危险的不是“改坏一整段”，而是**在同一
 - **引擎吞吐与体量**（`node web/tests/measure.mjs`，实测合成长篇 `.docx`）：
   - **50,000 字 `.docx`**：全稿比对与风险分析中位数 **13.6 ms**（冷启动 41.2 ms），Word XML 手术回写 **3.5 ms**，规则重跑 **7.1 ms**。
   - **100,000 字 `.docx`**：全稿分析中位数 **26.9 ms**，Word XML 手术回写 **6.3 ms**。
-  - **WASM 与离线包体量**：Rust/WASM 引擎 `ad_wasm_bg.wasm` 为 **1,048.0 kB raw / 409.2 kB gzip**（较初版分别缩减 **21.0% / 20.0%**）；零依赖单文件离线包 `verdict-margin-offline.html` 完整内嵌引擎仅 **1,778.8 KiB**（`1.82 MB`）。
+  - **WASM 与离线包体量**：Rust/WASM 引擎 `ad_wasm_bg.wasm` 为 **1,048.0 kB raw / 409.2 kB gzip**（较初版分别缩减 **21.0% / 20.0%**）；零依赖单文件离线包 `verdict-margin-offline.html` 完整内嵌引擎仅 **1,780.3 KiB**（`1.82 MB`）。
 - **前端体量与长文响应**（Chrome 实测，支持侧栏虚拟化与正文增量局部补丁）：
-  - 零前端框架（纯 TypeScript + CSS），首屏应用壳 **92.6 kB gzip**（HTML+CSS 25.2 kB + JS 67.5 kB）。
+  - 零前端框架（纯 TypeScript + CSS），首屏应用壳 **93.0 kB gzip**（HTML+CSS 25.4 kB + JS 67.6 kB）。
   - **50,000 字 `.docx`**：总 DOM **2,904 节点**（侧栏仅挂载 22 行 / 115 节点），载入挂载 **78.6 ms**，单次审定点击 p50 **1.8 ms JS / 8.1 ms TaskDuration**。
   - **100,000 字 `.docx`**：总 DOM **5,143 节点**（侧栏恒定 22 行 / 115 节点），载入挂载 **69.6 ms**，单次审定点击 p50 **2.0 ms JS / 9.4 ms TaskDuration**（稳居 16 ms 60fps 帧预算内）。
 - **语义检测、复杂 Word 保真与零泄露门禁**（CI 强制执行）：
@@ -78,7 +78,7 @@ AI 润色长文时，最危险的不是“改坏一整段”，而是**在同一
   - `score_eval.mjs`（80 条中英双语高难样本）：**F1 = 100%，FPR = 0%**。
   - `real_world_check.mjs`（31,798 字真实长文噪音压测）：**0.00 误报 / 万字**，4/4 槽位配对通过。
   - `preview_export_parity.mjs`：50k `.docx` 全部 554 处改动的预览文本与导出净稿**逐字节一致**。
-  - 复杂 OOXML 保真测试套件（`crates/ad-core/tests/invariants/ooxml_complex.rs`，含 128 轮 `proptest`）：覆盖嵌套/合并表格、原文既有修订（`w:ins`/`w:del`）、页眉/页脚/脚注/尾注、OMML 数学公式、文本框、传统非 UTF-8 ZIP 媒体名与 EOCD 尾随填充，零 XML 损毁；`web/tests/e2e.mjs` **13/13 场景通过，0 控制台错误**。
+  - 复杂 OOXML 保真测试套件（`crates/ad-core/tests/invariants/ooxml_complex.rs`，含 128 轮 `proptest`）：覆盖嵌套/合并表格、原文既有修订（`w:ins`/`w:del`）、页眉/页脚/脚注/尾注、OMML 数学公式、文本框、传统非 UTF-8 ZIP 媒体名与 EOCD 尾随填充，零 XML 损毁；`web/tests/e2e.mjs` **14/14 场景通过，0 控制台错误**（含 a11y、WASM 体积上限、PWA/SW 离线缓存与 80 项虚拟化侧栏门禁）。
 
 ---
 
@@ -102,7 +102,7 @@ crates/
 web/
 ├── src/         # 零框架 TypeScript 工作台（单面正文流、弹簧微动效、IndexedDB 多标签冲突锁）
 ├── scripts/     # build_offline.mjs（打包零依赖单文件离线 HTML）
-└── tests/       # e2e.mjs（13 场景 Chrome CDP 全链路回归）与性能基准
+└── tests/       # e2e.mjs（14 场景 Chrome CDP 全链路回归）与性能基准
 fixtures/eval/   # 语义召回/误报、噪音压测与 50k .docx 预览导出一致率门禁
 ```
 

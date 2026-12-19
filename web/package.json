@@ -1,7 +1,7 @@
 {
   "name": "verdict-margin-web",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "scripts": {
     "build:wasm": "cargo build --profile wasm-release -p ad-wasm --target wasm32-unknown-unknown && wasm-bindgen --target web --remove-name-section --remove-producers-section --out-dir src/wasm ../target/wasm32-unknown-unknown/wasm-release/ad_wasm.wasm && (command -v wasm-opt >/dev/null 2>&1 && wasm-opt -Oz --enable-bulk-memory --enable-multivalue --enable-mutable-globals --enable-nontrapping-float-to-int --enable-reference-types --enable-sign-ext -o src/wasm/ad_wasm_bg.wasm src/wasm/ad_wasm_bg.wasm || true)",

@@ -4,7 +4,7 @@ All notable changes to **Verdict Margin** are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.3.0] - Unreleased
+## [0.3.0] - 2026-12-19
 
 ### Added
 - **Single-Surface Editorial Workbench**: Centered manuscript sheet with inline tracked changes (strictly preserving `span.textContent === exportedText` via CSS `::after`), collapsible 256 px triage rail (`内容风险` / `AI 套话` with 1-click reject-all / `措辞调整`), single floating `.verdict-card`, progressive partial-adoption drawer, `Space` original X-ray, `T` focus mode, and responsive `390px` slide-over drawer + bottom glass nav bar.
@@ -14,7 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - **Open-Source Documentation & Governance**: Added native-English [README.en.md](README.en.md) with bilingual toggle, GitHub Issue Forms & PR template (`.github/ISSUE_TEMPLATE/`, `.github/PULL_REQUEST_TEMPLATE.md`), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) private advisory link, and consolidated public hosting by archiving the legacy `verdict-margin-preview` repository with redirect.
 
 ### Changed
-- **−21% WASM Footprint & Zero-Unsafe Streaming ZIP**: Replaced heavyweight `zip`/`toml` dependencies in `crates/ad-core` with a zero-unsafe streaming PKWARE/ZIP64/data-descriptor reader + raw-passthrough writer and `basic-toml`, shrinking `ad_wasm_bg.wasm` from `1,326.6 kB` (`511.8 kB` gzip) to **`1,048.0 kB` raw / `409.2 kB` gzip** (`−21.0%` / `−20.0%`) and `verdict-margin-offline.html` to **`1,778.8 KiB`** while maintaining `13.6 ms` (50k) / `26.9 ms` (100k) `.docx` audit latency.
+- **−21% WASM Footprint & Zero-Unsafe Streaming ZIP**: Replaced heavyweight `zip`/`toml` dependencies in `crates/ad-core` with a zero-unsafe streaming PKWARE/ZIP64/data-descriptor reader + raw-passthrough writer and `basic-toml`, shrinking `ad_wasm_bg.wasm` from `1,326.6 kB` (`511.8 kB` gzip) to **`1,048.0 kB` raw / `409.2 kB` gzip** (`−21.0%` / `−20.0%`) and `verdict-margin-offline.html` to **`1,780.3 KiB`** while maintaining `13.6 ms` (50k) / `26.9 ms` (100k) `.docx` audit latency.
 - **60fps Virtualized Sidebar & Incremental Proofsheet Patching**: Virtualized `#margin-rail` to a constant 22 mounted rows (115 DOM nodes, `−95.1%` on 50k / `−97.6%` on 100k), added incremental layout patching (`computeSafeLayoutGaps` verified byte-identical to Rust across 50k/100k profiles), and pruned dead CSS — cutting live Chrome verdict click latency to p50 **`1.8 ms` JS / `8.1 ms` TaskDuration** (50k) and **`2.0 ms` JS / `9.4 ms` TaskDuration** (100k).
 - **Accessibility & CI Reliability**: Fixed heading hierarchy (`h1` count) and ARIA labels in `web/index.html`, preserved isolated Chrome process-group cleanup in `web/tests/e2e.mjs`, and unified GitHub Pages deployment into `.github/workflows/ci.yml` (`deploy-pages`, `needs: verify`, including `verdict-margin-offline.html`).
 
