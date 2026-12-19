@@ -12,15 +12,16 @@ import {
 import { applyStaticI18n, parseLocale, tr } from './i18n';
 import { initLanding, type LandingController } from './landing';
 import {
-  byId, closeCardMoreDrawer, flashCardKey, GROUPABLE_KINDS, proofDrafts, h, renderProofsheet,
-  renderStructuralAlerts, startInlineEdit, syncChangedSpans, syncPaperMarginIndicator,
-  syncSpans, togglePartialDrawer, visibleChanges, type RenderContext,
+  byId, closeCardMoreDrawer, flashCardKey, getActiveVerdictCard, GROUPABLE_KINDS, proofDrafts, h, renderProofsheet,
+  renderStructuralAlerts, startInlineEdit, syncChangedSpans, syncPaperMarginBarOnly, syncPaperMarginIndicator,
+  syncSpans, togglePartialDrawer, tryPatchProofsheetLayout, visibleChanges, type RenderContext,
 } from './proofsheet';
 import {
   isFullySettled, renderCompletionCard, renderTriageSidebar, scrollPaperIfNeeded, syncMobileNavSheet,
+  syncSidebarGlidePill,
 } from './workbench_ui';
 import {
-  confirmedWording, needsReview, reviewStatus, restrictRestoredProofs, typographyIds, type Change, pendingParts, partialChoice, type Delivery, type PriorClaim, type ChainParent, type Decision, type DocMeta, type DocumentTape,
+  confirmedWording, needsReview, reviewStatus, restrictRestoredProofs, typographyIds, type Change, pendingParts, partialChoice, pendingUsesRevisionByDefault, type Delivery, type PriorClaim, type ChainParent, type Decision, type DocMeta, type DocumentTape,
   type Locale, type PersonalRulebook, type RiskTier, type SavedRound,
   type SkillFileHandle, type StructuralChange,
 } from './types';
@@ -96,6 +97,7 @@ let toastHold = false;
 let toastDismissMs = 2600;
 let settleTimer: number | undefined;
 let mergedHashTimer: number | undefined;
+let persistTimer: number | undefined;
 let persistChain: Promise<void> = Promise.resolve();
 let persistInFlight = false;
 interface PendingPersist { epoch: number; key: string; rollbacks: Array<() => void>; }
@@ -103,6 +105,8 @@ let pendingPersist: PendingPersist | null = null;
 const cancelPendingPersist = (): void => {
   clearTimeout(mergedHashTimer);
   mergedHashTimer = undefined;
+  clearTimeout(persistTimer);
+  persistTimer = undefined;
   pendingPersist = null;
 };
 const hideToast = (): void => {
@@ -231,21 +235,43 @@ function navigatePending(dir: 1 | -1, riskOnly = false): void {
 
 const TIER_WALK_ORDER: readonly RiskTier[] = ['SemanticRisk', 'VoiceSlop', 'SurfaceCopyedit'];
 
-function sidebarOrder(changes: Change[]): Change[] {
-  const ordered: Change[] = [];
-  for (const tier of TIER_WALK_ORDER) {
-    for (const c of changes) if (c.signals.tier === tier) ordered.push(c);
+let cachedOrderTape: DocumentTape | null = null;
+let cachedOrderMask = -1;
+let cachedOrdered: Change[] = [];
+let cachedOrderPos = new Map<number, number>();
+
+function getSidebarOrderCache(tape: DocumentTape, filters: Record<RiskTier, boolean>): { ordered: Change[]; pos: Map<number, number> } {
+  const mask = (filters.SemanticRisk ? 1 : 0) | (filters.VoiceSlop ? 2 : 0) | (filters.SurfaceCopyedit ? 4 : 0);
+  if (cachedOrderTape === tape && cachedOrderMask === mask) {
+    return { ordered: cachedOrdered, pos: cachedOrderPos };
   }
-  return ordered;
+  const ordered: Change[] = [];
+  const pos = new Map<number, number>();
+  for (const tier of TIER_WALK_ORDER) {
+    if (!filters[tier]) continue;
+    for (const c of tape.changes) {
+      if (c.signals.tier === tier) {
+        pos.set(c.id, ordered.length);
+        ordered.push(c);
+      }
+    }
+  }
+  cachedOrderTape = tape;
+  cachedOrderMask = mask;
+  cachedOrdered = ordered;
+  cachedOrderPos = pos;
+  return { ordered, pos };
 }
 
 function findNextPendingCid(cid: number): number | null {
   const r = state.round;
   if (!r) return null;
-  const ordered = sidebarOrder(visibleChanges(r.tape, state.filters));
-  const pos = ordered.findIndex((c) => c.id === cid);
-  for (let i = 1; i < ordered.length; i += 1) {
-    const cand = ordered[(pos + i + ordered.length) % ordered.length];
+  const { ordered, pos: posMap } = getSidebarOrderCache(r.tape, state.filters);
+  const len = ordered.length;
+  if (len <= 1) return null;
+  const pos = posMap.get(cid) ?? -1;
+  for (let i = 1; i < len; i += 1) {
+    const cand = ordered[(pos + i + len) % len];
     if (cand.id !== cid && pendingParts(r.decisions[cand.id], cand) > 0) return cand.id;
   }
   return null;
@@ -301,8 +327,9 @@ const decide = (cid: number, next: Decision): void => {
   const shouldAdvance = state.autoAdvance && prevWasPending && (next === 'Accepted' || next === 'Rejected');
   const nextCid = shouldAdvance ? findNextPendingCid(cid) : null;
   const wasFocusOnPrev = prevActive !== null && document.activeElement === state.spans.get(prevActive);
-  const allRisksClear = Boolean(state.round && state.round.tape.changes.every((c) => !needsReview(c, state.round!.decisions[c.id])));
-  state.activeCid = nextCid ?? (shouldAdvance && allRisksClear ? null : cid);
+  const allRisksClear = nextCid === null && shouldAdvance
+    && Boolean(state.round && state.round.tape.changes.every((c) => !needsReview(c, state.round!.decisions[c.id])));
+  state.activeCid = nextCid ?? (allRisksClear ? null : cid);
   const dirty: number[] = [cid, ...prevFlashed];
   if (prevActive !== null) dirty.push(prevActive);
   if (nextCid !== null) dirty.push(nextCid);
@@ -472,7 +499,21 @@ async function drainPersistQueue(): Promise<void> {
   }
 }
 
-function persist(onConflictRollback?: () => void, skipHashSchedule = false): void {
+function kickPersistDrain(): void {
+  clearTimeout(persistTimer);
+  persistTimer = undefined;
+  if (!pendingPersist || persistInFlight) return;
+  persistInFlight = true;
+  persistChain = persistChain
+    .catch(() => {})
+    .then(drainPersistQueue)
+    .finally(() => {
+      persistInFlight = false;
+      if (pendingPersist) kickPersistDrain();
+    });
+}
+
+function persist(onConflictRollback?: () => void, skipHashSchedule = false, immediate = false): void {
   const r = state.round;
   if (!r || state.cumulativeView || state.tabConflict || state.meta.isBuiltInSample) return;
   const epoch = state.sessionEpoch;
@@ -483,15 +524,11 @@ function persist(onConflictRollback?: () => void, skipHashSchedule = false): voi
     pendingPersist = { epoch, key, rollbacks: onConflictRollback ? [onConflictRollback] : [] };
   }
   if (!skipHashSchedule) scheduleMergedHash(epoch, key);
-  if (!persistInFlight) {
-    persistInFlight = true;
-    persistChain = persistChain
-      .catch(() => {})
-      .then(drainPersistQueue)
-      .finally(() => {
-        persistInFlight = false;
-        if (pendingPersist) persist(undefined, true);
-      });
+  if (immediate) {
+    kickPersistDrain();
+  } else if (!persistInFlight) {
+    clearTimeout(persistTimer);
+    persistTimer = window.setTimeout(kickPersistDrain, 50);
   }
 }
 
@@ -599,31 +636,75 @@ function commitRoundToRulebook(): PersonalRulebook {
   return next;
 }
 
+let chromeLastLocale: Locale | null = null;
+let chromeLastSniperKey = '';
+let chromeLastFoldedKey = '';
+
+const chromeEls = {
+  historyBanner: byId('history-banner'),
+  historyWarning: byId('history-warning'),
+  historyDownload: byId('history-download'),
+  roundBtn: byId<HTMLButtonElement>('round-btn'),
+  expBtn: byId<HTMLButtonElement>('export-btn'),
+  resumeBtn: byId<HTMLButtonElement>('resume-btn'),
+  sampleCtaBtn: byId<HTMLButtonElement>('demo-audit-mine-btn'),
+  progressWrap: byId('progress-wrap'),
+  progressFill: byId('progress-fill'),
+  progressEl: byId<HTMLButtonElement>('progress-stat'),
+  sidebarToggleBtn: byId<HTMLButtonElement>('sidebar-toggle-btn'),
+  titlePill: byId('doc-title-pill'),
+  titleEl: byId('doc-title'),
+  titleInput: byId<HTMLInputElement>('doc-title-input'),
+  titleEditIcon: byId('doc-title-edit-icon'),
+  landResume: byId('landing-resume'),
+  landResumeText: byId('landing-resume-text'),
+  undoBtn: byId<HTMLButtonElement>('undo-btn'),
+  redoBtn: byId<HTMLButtonElement>('redo-btn'),
+  sniperBtn: byId<HTMLButtonElement>('sniper-btn'),
+  foldedBtn: byId<HTMLButtonElement>('sniper-folded-btn'),
+  autoAdvanceWrap: byId('auto-advance-wrap'),
+  autoAdvanceCheck: byId<HTMLInputElement>('auto-advance-check'),
+  renameDocMenuBtn: byId<HTMLButtonElement>('rename-doc-menu-btn'),
+  settingsXrayCheck: byId<HTMLInputElement>('settings-xray-check'),
+  batchRevMenu: byId<HTMLButtonElement>('batch-reject-reverted'),
+  batchSlopMenu: byId<HTMLButtonElement>('batch-reject-slop'),
+  batchSurfMenu: byId<HTMLButtonElement>('batch-accept-surface'),
+  conflictBannerText: byId('conflict-banner-text'),
+  conflictReloadBtn: byId('conflict-reload-btn'),
+  cumulBannerText: byId('cumul-banner-text'),
+  cumulReturnBtn: byId('cumul-return-btn'),
+  paperBar: byId('paper-bar'),
+  paperBarLabel: byId('paper-bar-label'),
+  paperBarExit: byId('paper-bar-exit'),
+  localeBtns: Array.from(document.querySelectorAll<HTMLButtonElement>('#locale-group .seg-btn')),
+  cumulModeBtns: Array.from(document.querySelectorAll<HTMLButtonElement>('#cumul-mode-group .seg-btn')),
+  tierFilters: TIER_FILTERS.map(([filterId, countId, tier]) => ({
+    filterEl: byId(filterId),
+    countEl: byId(countId),
+    tier,
+  })),
+};
+
 function syncChrome(): void {
   const r = displayedRound();
   const history = r?.history;
-  byId('history-banner').hidden = !history?.length;
+  chromeEls.historyBanner.hidden = !history?.length;
   if (history?.length) {
-    byId('history-warning').textContent = tr(state.locale, 'historyWarning', history.reduce((n,h) => n + h.unmatched.length, 0));
-    byId('history-download').onclick = () => downloadBlob(JSON.stringify(history, null, 2), 'prior-decisions.json', 'application/json');
+    chromeEls.historyWarning.textContent = tr(state.locale, 'historyWarning', history.reduce((n,h) => n + h.unmatched.length, 0));
+    chromeEls.historyDownload.onclick = () => downloadBlob(JSON.stringify(history, null, 2), 'prior-decisions.json', 'application/json');
   }
   const inLanding = !r;
-  landingShellEl.hidden = !inLanding;
-  workspaceWrapEl.hidden = inLanding;
+  if (landingShellEl.hidden !== !inLanding) landingShellEl.hidden = !inLanding;
+  if (workspaceWrapEl.hidden !== inLanding) workspaceWrapEl.hidden = inLanding;
   syncThemeChrome();
-  const roundBtn = byId<HTMLButtonElement>('round-btn');
-  const expBtn = byId<HTMLButtonElement>('export-btn');
-  const resumeBtn = byId<HTMLButtonElement>('resume-btn');
-  const sampleCtaBtn = byId<HTMLButtonElement>('demo-audit-mine-btn');
-  const progressWrap = byId('progress-wrap');
-  const progressFill = byId('progress-fill');
-  const progressEl = byId<HTMLButtonElement>('progress-stat');
-  const sidebarToggleBtn = byId<HTMLButtonElement>('sidebar-toggle-btn');
-  const titlePill = byId('doc-title-pill');
-  const titleEl = byId('doc-title');
-  const titleInput = byId<HTMLInputElement>('doc-title-input');
-  const titleEditIcon = byId('doc-title-edit-icon');
-  document.querySelectorAll<HTMLButtonElement>('#locale-group .seg-btn').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.locale === state.locale)));
+  const {
+    roundBtn, expBtn, resumeBtn, sampleCtaBtn, progressWrap, progressFill, progressEl,
+    sidebarToggleBtn, titlePill, titleEl, titleInput, titleEditIcon,
+  } = chromeEls;
+  if (chromeLastLocale !== state.locale) {
+    chromeLastLocale = state.locale;
+    for (const b of chromeEls.localeBtns) b.setAttribute('aria-pressed', String(b.dataset.locale === state.locale));
+  }
   if (inLanding) {
     titleInput.hidden = true;
     titleEl.hidden = false;
@@ -643,13 +724,12 @@ function syncChrome(): void {
     resumeBtn.hidden = true;
     mobileNavSheetEl.hidden = true;
     completionCardEl.hidden = true;
-    const landResume = byId('landing-resume');
-    landResume.hidden = !state.lastSaved;
+    chromeEls.landResume.hidden = !state.lastSaved;
     if (state.lastSaved) {
-      byId('landing-resume-text').textContent = tr(state.locale, 'landingResumeLead', state.lastSaved.title);
+      chromeEls.landResumeText.textContent = tr(state.locale, 'landingResumeLead', state.lastSaved.title);
     }
-    byId<HTMLButtonElement>('undo-btn').disabled = true;
-    byId<HTMLButtonElement>('redo-btn').disabled = true;
+    chromeEls.undoBtn.disabled = true;
+    chromeEls.redoBtn.disabled = true;
     return;
   }
   const isCumul = Boolean(state.cumulativeView);
@@ -658,35 +738,44 @@ function syncChrome(): void {
   let totalRisk = 0; let pendingRisk = 0; let sniperCount = 0; let foldedCount = 0;
   let pendingSlop = 0; let pendingSurface = 0; let pendingReverted = 0;
   for (const c of r.tape.changes) {
-    counts[c.signals.tier] += 1;
-    if (pendingParts(r.decisions[c.id], c) > 0) openCounts[c.signals.tier] += 1;
-    const status = reviewStatus(c, r.decisions[c.id]);
-    if (c.signals.tier !== 'SurfaceCopyedit') totalRisk += 1;
-    if (needsReview(c, r.decisions[c.id])) pendingRisk += 1;
-    if (c.signals.reverted_before && c.prior?.exact !== false && r.decisions[c.id] === 'Pending') pendingReverted += 1;
-    if (c.signals.tier === 'VoiceSlop' && r.decisions[c.id] === 'Pending') pendingSlop += 1;
+    const tier = c.signals.tier;
+    const dec = r.decisions[c.id];
+    counts[tier] += 1;
+    if (pendingParts(dec, c) > 0) openCounts[tier] += 1;
+    const status = reviewStatus(c, dec);
+    if (tier !== 'SurfaceCopyedit') totalRisk += 1;
+    if (status === 'review' || (status === 'PartialRevert' && pendingParts(dec, c) > 0)) pendingRisk += 1;
+    if (c.signals.reverted_before && c.prior?.exact !== false && dec === 'Pending') pendingReverted += 1;
+    if (tier === 'VoiceSlop' && dec === 'Pending') pendingSlop += 1;
     if (status === 'wording') pendingSurface += 1;
     if (c.signals.primary_kind === 'SubstantiveRewrite' && !c.signals.reverted_before && !c.signals.sniper_folded) sniperCount += 1;
     if (c.signals.sniper_folded) foldedCount += 1;
   }
-  const sniperBtn = byId<HTMLButtonElement>('sniper-btn');
+  const { sniperBtn, foldedBtn } = chromeEls;
   sniperBtn.hidden = isCumul || sniperCount === 0;
   if (sniperCount > 0) {
-    sniperBtn.replaceChildren(tr(state.locale, 'sniperBtn'), h('span', 'foot-count', String(sniperCount)));
+    const key = `${state.locale}:${sniperCount}`;
+    if (chromeLastSniperKey !== key) {
+      chromeLastSniperKey = key;
+      sniperBtn.replaceChildren(tr(state.locale, 'sniperBtn'), h('span', 'foot-count', String(sniperCount)));
+    }
   }
-  const foldedBtn = byId<HTMLButtonElement>('sniper-folded-btn');
   foldedBtn.hidden = isCumul || foldedCount === 0;
   if (foldedCount > 0) {
-    foldedBtn.replaceChildren(tr(state.locale, 'sniperFolded'), h('span', 'foot-count', String(foldedCount)));
+    const key = `${state.locale}:${foldedCount}`;
+    if (chromeLastFoldedKey !== key) {
+      chromeLastFoldedKey = key;
+      foldedBtn.replaceChildren(tr(state.locale, 'sniperFolded'), h('span', 'foot-count', String(foldedCount)));
+    }
   }
-  byId('auto-advance-wrap').hidden = isCumul;
-  byId<HTMLInputElement>('auto-advance-check').checked = state.autoAdvance;
+  chromeEls.autoAdvanceWrap.hidden = isCumul;
+  chromeEls.autoAdvanceCheck.checked = state.autoAdvance;
   const canRename = !isCumul && !state.tabConflict;
   titlePill.dataset.editable = String(canRename);
   titleEditIcon.hidden = !canRename || !titleInput.hidden;
   if (titleInput.hidden) {
     titlePill.classList.remove('is-renaming');
-    titleEl.textContent = state.meta.title;
+    if (titleEl.textContent !== state.meta.title) titleEl.textContent = state.meta.title;
     titleEl.title = canRename ? tr(state.locale, 'renameDocHint') : state.meta.title;
     titleEl.dataset.editable = String(canRename);
     if (canRename) {
@@ -697,53 +786,55 @@ function syncChrome(): void {
       titleEl.removeAttribute('tabindex');
     }
   }
-  byId<HTMLButtonElement>('rename-doc-menu-btn').disabled = !canRename;
+  chromeEls.renameDocMenuBtn.disabled = !canRename;
   const multi = state.roundNum >= 2 && Boolean(state.rootOrigText);
   roundBtn.hidden = !multi;
   roundBtn.setAttribute('aria-pressed', String(multi && isCumul));
   if (multi) {
     roundBtn.textContent = tr(state.locale, !isCumul ? 'roundBadge' : state.cumulativeMode === 'raw' ? 'totalRawBadge' : 'totalBadge', state.roundNum);
   }
-  byId<HTMLInputElement>('settings-xray-check').checked = state.xray;
-  const batchRevMenu = byId<HTMLButtonElement>('batch-reject-reverted');
+  chromeEls.settingsXrayCheck.checked = state.xray;
+  const { batchRevMenu, batchSlopMenu, batchSurfMenu } = chromeEls;
   batchRevMenu.hidden = isCumul || pendingReverted === 0;
   batchRevMenu.disabled = state.tabConflict || pendingReverted === 0;
   batchRevMenu.textContent = pendingReverted > 0 ? `${tr(state.locale, 'batchRejectReverted')} (${pendingReverted})` : tr(state.locale, 'batchRejectReverted');
-  const batchSlopMenu = byId<HTMLButtonElement>('batch-reject-slop');
   batchSlopMenu.hidden = isCumul || pendingSlop === 0;
   batchSlopMenu.disabled = state.tabConflict || pendingSlop === 0;
   batchSlopMenu.textContent = pendingSlop > 0 ? `${tr(state.locale, 'batchRejectSlop')} (${pendingSlop})` : tr(state.locale, 'batchRejectSlop');
-  const batchSurfMenu = byId<HTMLButtonElement>('batch-accept-surface');
   batchSurfMenu.hidden = isCumul || pendingSurface === 0;
   batchSurfMenu.disabled = state.tabConflict || pendingSurface === 0;
   batchSurfMenu.textContent = pendingSurface > 0 ? `${tr(state.locale, 'batchAcceptSurface')} (${pendingSurface})` : tr(state.locale, 'batchAcceptSurface');
   conflictBannerEl.hidden = !state.tabConflict;
   if (state.tabConflict) {
-    byId('conflict-banner-text').textContent = tr(state.locale, state.tabConflictCleared ? 'conflictClearedBanner' : 'conflictBanner');
-    byId('conflict-reload-btn').textContent = tr(state.locale, state.tabConflictCleared ? 'conflictClearedBtn' : 'conflictReloadBtn');
+    chromeEls.conflictBannerText.textContent = tr(state.locale, state.tabConflictCleared ? 'conflictClearedBanner' : 'conflictBanner');
+    chromeEls.conflictReloadBtn.textContent = tr(state.locale, state.tabConflictCleared ? 'conflictClearedBtn' : 'conflictReloadBtn');
   }
   cumulBannerEl.hidden = !isCumul;
   if (isCumul) {
-    byId('cumul-banner-text').textContent = tr(state.locale, state.cumulativeMode === 'raw' ? 'cumulBannerRaw' : 'cumulBannerFinal', state.roundNum);
-    byId('cumul-return-btn').textContent = tr(state.locale, 'cumulReturn', state.roundNum);
-    document.querySelectorAll<HTMLButtonElement>('#cumul-mode-group .seg-btn')
-      .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.cumulMode === state.cumulativeMode)));
+    chromeEls.cumulBannerText.textContent = tr(state.locale, state.cumulativeMode === 'raw' ? 'cumulBannerRaw' : 'cumulBannerFinal', state.roundNum);
+    chromeEls.cumulReturnBtn.textContent = tr(state.locale, 'cumulReturn', state.roundNum);
+    for (const b of chromeEls.cumulModeBtns) b.setAttribute('aria-pressed', String(b.dataset.cumulMode === state.cumulativeMode));
   }
   const isSample = state.meta.isBuiltInSample;
   sampleCtaBtn.hidden = !isSample || isCumul;
   resumeBtn.hidden = !isSample || !state.lastSaved;
   if (state.lastSaved) resumeBtn.title = state.lastSaved.title;
 
-  const ctx = ctxOf();
-  const showCompletion = ctx ? renderCompletionCard(completionCardEl, ctx, {
-    meta: state.meta,
-    roundNum: state.roundNum,
-    hasDeliveryUnchanged: Boolean(r.delivery && unchanged(r, r.delivery)),
-    tabConflict: state.tabConflict,
-    onDownloadFinal: () => downloadFinalAction(),
-    onNextRound: () => startNextRound(),
-    onMoreExports: () => openExportAction(),
-  }) : false;
+  let showCompletion = false;
+  if (isCumul || pendingRisk > 0) {
+    if (!completionCardEl.hidden) completionCardEl.hidden = true;
+  } else {
+    const ctx = ctxOf();
+    showCompletion = ctx ? renderCompletionCard(completionCardEl, ctx, {
+      meta: state.meta,
+      roundNum: state.roundNum,
+      hasDeliveryUnchanged: Boolean(r.delivery && unchanged(r, r.delivery)),
+      tabConflict: state.tabConflict,
+      onDownloadFinal: () => downloadFinalAction(),
+      onNextRound: () => startNextRound(),
+      onMoreExports: () => openExportAction(),
+    }) : false;
+  }
 
   const pct = totalRisk > 0 ? Math.max(0, Math.min(1, (totalRisk - pendingRisk) / totalRisk)) : 1;
   progressWrap.hidden = false;
@@ -761,31 +852,34 @@ function syncChrome(): void {
     : pendingRisk === 0 && totalRisk > 0
       ? tr(state.locale, 'progressDoneStat', totalRisk)
       : tr(state.locale, 'progressStat', pendingRisk);
-  progressEl.textContent = nextProgText;
-  if (prevProgText && prevProgText !== nextProgText) {
-    progressEl.classList.remove('is-ticking');
-    void progressEl.offsetWidth;
-    progressEl.classList.add('is-ticking');
+  if (prevProgText !== nextProgText) {
+    progressEl.textContent = nextProgText;
+    if (prevProgText && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      progressEl.animate?.(
+        [{ opacity: 0.35, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'translateY(0)' }],
+        { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      );
+    }
   }
   progressEl.dataset.done = String(!isCumul && pendingRisk === 0);
 
   expBtn.hidden = false;
-  expBtn.className = showCompletion ? 'btn btn-subtle' : 'btn btn-primary';
+  const nextExpClass = showCompletion ? 'btn btn-subtle' : 'btn btn-primary';
+  if (expBtn.className !== nextExpClass) expBtn.className = nextExpClass;
   expBtn.disabled = isCumul || state.tabConflict;
-  for (const [filterId, countId, tier] of TIER_FILTERS) {
-    byId(filterId).setAttribute('aria-pressed', String(state.filters[tier]));
-    byId(countId).textContent = String(state.pendingOnly && !isCumul ? openCounts[tier] : counts[tier]);
+  for (const { filterEl, countEl, tier } of chromeEls.tierFilters) {
+    filterEl.setAttribute('aria-pressed', String(state.filters[tier]));
+    const cStr = String(state.pendingOnly && !isCumul ? openCounts[tier] : counts[tier]);
+    if (countEl.textContent !== cStr) countEl.textContent = cStr;
   }
-  const paperBar = byId('paper-bar');
-  paperBar.hidden = !state.xray && !isCumul;
-  byId('paper-bar-label').textContent = state.xray
+  chromeEls.paperBar.hidden = !state.xray && !isCumul;
+  chromeEls.paperBarLabel.textContent = state.xray
     ? tr(state.locale, 'paperLabelOrig')
     : isCumul ? tr(state.locale, 'paperLabelCumul') : '';
-  byId('paper-bar-exit').hidden = !state.xrayPinned;
-  byId<HTMLButtonElement>('undo-btn').disabled = isCumul || state.tabConflict || state.undo.length === 0;
-  const redoBtn = byId<HTMLButtonElement>('redo-btn');
-  redoBtn.hidden = isCumul || state.redo.length === 0;
-  redoBtn.disabled = state.tabConflict || state.redo.length === 0;
+  chromeEls.paperBarExit.hidden = !state.xrayPinned;
+  chromeEls.undoBtn.disabled = isCumul || state.tabConflict || state.undo.length === 0;
+  chromeEls.redoBtn.hidden = isCumul || state.redo.length === 0;
+  chromeEls.redoBtn.disabled = state.tabConflict || state.redo.length === 0;
   const sidebarOpen = window.innerWidth <= 760 ? mobileDrawerOpen : !state.focusMode;
   sidebarToggleBtn.setAttribute('aria-pressed', String(sidebarOpen));
   gridEl.classList.toggle('is-focus-mode', state.focusMode);
@@ -889,7 +983,14 @@ function renderPane(ctx: RenderContext): void {
     callbacks,
     {
       pendingOnly: state.pendingOnly,
-      onTogglePendingOnly: (pendingOnly) => { state.pendingOnly = pendingOnly; renderAll(false); },
+      onTogglePendingOnly: (pendingOnly) => {
+        state.pendingOnly = pendingOnly;
+        const live = ctxOf();
+        if (live) {
+          renderPane(live);
+          syncChrome();
+        }
+      },
       onBatchRevertSlop: () => batchSlopAction(),
       onBatchRevertReverted: () => batchRevertedAction(),
       onSelectItem: (cid) => {
@@ -908,12 +1009,14 @@ let reflowPending = false;
 function renderIncremental(dirtyCids: Iterable<number>): void {
   const ctx = ctxOf();
   if (!ctx) return;
-  const card = paperEl.querySelector<HTMLElement>('.verdict-card');
+  const card = getActiveVerdictCard(paperEl);
   const sameCard = card && card.dataset.cid === String(ctx.activeCid) ? card : null;
-  const top = sameCard?.getBoundingClientRect().top;
+  const top = sameCard ? sameCard.getBoundingClientRect().top : undefined;
   if (reflowPending) {
-    state.spans = renderProofsheet(paperEl, () => ctxOf() ?? ctx, callbacks);
     reflowPending = false;
+    if (!tryPatchProofsheetLayout(paperEl, state.spans, dirtyCids, ctx)) {
+      state.spans = renderProofsheet(paperEl, () => ctxOf() ?? ctx, callbacks);
+    }
   } else syncChangedSpans(state.spans, dirtyCids, ctx);
   renderPane(ctx);
   syncChrome();
@@ -942,14 +1045,26 @@ function renderAll(rebuildPaper = true): void {
 function selectChange(cid: number, scroll: boolean): void {
   const prevActive = state.activeCid;
   const anchor = state.spans.get(cid);
-  const top = anchor?.getBoundingClientRect().top;
+  const top = !scroll && anchor ? anchor.getBoundingClientRect().top : undefined;
   state.activeCid = cid;
   renderIncremental(prevActive !== null ? [prevActive, cid] : [cid]);
-  if (scroll) scrollPaperIfNeeded(anchor);
+  if (scroll) requestAnimationFrame(() => scrollPaperIfNeeded(anchor));
   else if (anchor && top !== undefined && top >= 0 && top < innerHeight) {
     window.scrollBy({ top: anchor.getBoundingClientRect().top - top, behavior: 'instant' });
   }
 }
+
+const layoutSig = (c: Change, d: Decision): number => {
+  if (d === 'Rejected') return c.orig.start < c.orig.end ? 1 : 0;
+  if (d === 'Pending') {
+    const rev = pendingUsesRevisionByDefault(c.signals);
+    const nonEmpty = rev ? c.rev.start < c.rev.end : c.orig.start < c.orig.end;
+    return (rev ? 2 : 0) | (nonEmpty ? 1 : 0);
+  }
+  if (d === 'Accepted') return 2 | (c.rev.start < c.rev.end ? 1 : 0);
+  if ('Edited' in d) return 2 | (d.Edited.length > 0 ? 1 : 0);
+  return 4;
+};
 
 function applyBatch(
   updates: Array<{ cid: number; next: Decision }>,
@@ -966,8 +1081,14 @@ function applyBatch(
     r.decisions[cid] = next;
   }
   if (batch.length === 0) return false;
-  reflowPending = r.view.variableGaps && batch.some(({cid,prev}) =>
-    !r.view.canPatchSpan(cid, r.decisions) || typeof prev === 'object' || typeof r.decisions[cid] === 'object');
+  reflowPending = r.view.variableGaps && batch.some(({ cid, prev }) => {
+    const cur = r.decisions[cid];
+    const c = r.tape.changes[cid];
+    const prevSig = layoutSig(c, prev);
+    const curSig = layoutSig(c, cur);
+    if (prevSig === curSig && prevSig !== 4) return false;
+    return !r.view.canPatchSpan(cid, r.decisions) || typeof prev === 'object' || typeof cur === 'object';
+  });
   pushTo.push(batch);
   if (clearRedo) state.redo = [];
   persist(() => {
@@ -999,8 +1120,8 @@ function undoRedo(redo: boolean): void {
   renderIncremental(dirty);
   if (targetCid !== undefined) {
     const targetSpan = state.spans.get(targetCid);
-    if (targetCid !== prevActive) scrollPaperIfNeeded(targetSpan);
     if (focusInPaper) targetSpan?.focus({ preventScroll: true });
+    if (targetCid !== prevActive) requestAnimationFrame(() => scrollPaperIfNeeded(targetSpan));
   }
 }
 
@@ -1023,22 +1144,29 @@ function setXray(active: boolean): void {
 }
 
 function setFocusMode(active: boolean): void {
+  const prevActive = state.activeCid;
   state.focusMode = active;
   if (active && state.round && (state.activeCid === null || isFullySettled(state.round.decisions[state.activeCid]))) {
     const next = pendingQueue(visibleChanges(state.round.tape, state.filters), state.round.decisions)[0];
     if (next) state.activeCid = next.id;
   }
-  renderAll(false);
+  if (state.activeCid !== prevActive) {
+    const dirty: number[] = [];
+    if (prevActive !== null) dirty.push(prevActive);
+    if (state.activeCid !== null) dirty.push(state.activeCid);
+    renderIncremental(dirty);
+  } else {
+    syncChrome();
+    const ctx = ctxOf();
+    if (ctx && !workspaceWrapEl.hidden) syncPaperMarginBarOnly(paperEl, state.spans, ctx);
+  }
   if (active && state.activeCid !== null) {
     const sentence = state.spans.get(state.activeCid);
     scrollPaperIfNeeded(sentence, true);
     sentence?.focus({ preventScroll: true });
   } else if (!active) {
     // Re-align sidebar gliding pill after the grid expansion finishes.
-    window.setTimeout(() => {
-      const ctx = ctxOf();
-      if (ctx) renderPane(ctx);
-    }, 360);
+    window.setTimeout(() => syncSidebarGlidePill(railEl), 360);
   }
 }
 
@@ -1079,7 +1207,7 @@ function rememberDelivery(version: Delivery): void {
   syncChrome();
   if (dlgs.export.open) byId('next-round-btn').textContent = tr(state.locale, 'fromDelivery', state.roundNum + 1);
   patchMergedHashQuietly(state.sessionEpoch, roundKey(), version.text);
-  persist(undefined, true);
+  persist(undefined, true, true);
 }
 
 function currentVersion(r: Round): Delivery {
@@ -1116,7 +1244,7 @@ function advanceRound(r: Round, version: Delivery): void {
   const { text: mergedText, word: nextOrigDocx } = version;
   clearTimeout(mergedHashTimer);
   patchMergedHashQuietly(state.sessionEpoch, roundKey(), mergedText);
-  persist(undefined, true);
+  persist(undefined, true, true);
   const chain: ChainParent = { previous: version.claims, parentKey: roundKey(), rootOrigText: state.rootOrigText ?? r.tape.orig, roundNum: state.roundNum };
   if (dlgs.export.open) dlgs.export.close();
   if (nextOrigDocx) {
@@ -1622,7 +1750,13 @@ function wireControls(): void {
       const visible = visibleChanges(r.tape, state.filters);
       state.activeCid = pendingQueue(visible, r.decisions)[0]?.id ?? visible[0]?.id ?? null;
     }
-    renderAll(false);
+    const ctx = ctxOf();
+    if (ctx) {
+      syncSpans(state.spans, ctx);
+      renderPane(ctx);
+      syncChrome();
+      syncPaperMarginIndicator(paperEl, state.spans, ctx);
+    }
   };
   for (const [id, fn] of Object.entries(clicks)) byId(id).addEventListener('click', fn);
 
@@ -1712,8 +1846,12 @@ function wireControls(): void {
   });
   window.addEventListener('resize', () => {
     const ctx = ctxOf();
-    if (ctx && !workspaceWrapEl.hidden) syncPaperMarginIndicator(paperEl, state.spans, ctx);
+    if (ctx && !workspaceWrapEl.hidden) syncPaperMarginBarOnly(paperEl, state.spans, ctx);
   }, { passive: true });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && pendingPersist) kickPersistDrain();
+  });
+  window.addEventListener('pagehide', () => { if (pendingPersist) kickPersistDrain(); });
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => syncThemeChrome());
   window.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || !state.round) return;
@@ -1776,7 +1914,7 @@ function wireControls(): void {
       if (enterSentence && target?.dataset.cid && Number(target.dataset.cid) !== state.activeCid) {
         selectChange(Number(target.dataset.cid), false);
       }
-      const card = paperEl.querySelector<HTMLElement>('.verdict-card');
+      const card = getActiveVerdictCard(paperEl);
       const drawer = card?.querySelector<HTMLElement>('.partial-drawer');
       if (drawer) {
         e.preventDefault();

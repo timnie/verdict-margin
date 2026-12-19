@@ -1,4 +1,4 @@
-import { applyPartialRevert, resolvedGaps, Utf8TapeView } from './engine';
+import { applyPartialRevert, Utf8TapeView } from './engine';
 import { buildEvidenceDiffBox, buildEvidenceWindow, locateDeltaSpans } from './evidence';
 import { tr, type TextKey } from './i18n';
 import { newCombinationRisks } from './versions';
@@ -176,34 +176,43 @@ export function updateSpan(span: HTMLElement, c: Change, ctx: RenderContext): vo
   const inlineTracked = canShowInlineTracked(c);
 
   if (text) {
-    span.textContent = text;
     span.removeAttribute('title');
     span.removeAttribute('aria-label');
     span.classList.remove('is-deleted-marker', 'is-pending-insert', 'has-inline-phrases', 'is-inline-tracked');
 
+    let painted = false;
     if (!ctx.xray && !ctx.readOnly && deltas.length > 0 && (dec === 'Pending' || partial)) {
       const committed = committedRevertedSet(c, dec);
       const draftSet = proofDrafts.get(c);
       const undone = ctx.justRestoredCids?.has(c.id) && ctx.undone?.cid === c.id ? ctx.undone.prev : null;
       const marked = document.createDocumentFragment();
-      const bytes = encoder.encode(partial ? ctx.view.rev(c.rev) : text);
+      const bytes = partial
+        ? (c.rev.start < c.rev.end ? ctx.view.revBytes.subarray(c.rev.start, c.rev.end) : encoder.encode(ctx.view.rev(c.rev)))
+        : (!differsFromOrig && c.orig.start < c.orig.end ? ctx.view.origBytes.subarray(c.orig.start, c.orig.end) : encoder.encode(text));
       let offset = 0;
       let paintedAny = false;
+      let builtText = '';
 
       for (const d of deltas) {
         const start = partial ? d.rev_start : d.orig_start;
         const end = partial ? d.rev_end : d.orig_end;
         if (start < offset || end > bytes.length) { paintedAny = false; break; }
-        marked.append(decoder.decode(bytes.subarray(offset, start)));
+        if (start > offset) {
+          const pre = decoder.decode(bytes.subarray(offset, start));
+          marked.append(pre);
+          builtText += pre;
+        }
 
         const isAdoptedCommitted = partial ? !partial.PartialRevert.includes(d.id) : false;
         const isDeltaPending = dec === 'Pending' ? !differsFromOrig : Boolean(partial?.pending?.includes(d.id));
         const draftAdopting = Boolean(draftSet && !draftSet.has(d.id) && committed.has(d.id));
 
         if (isAdoptedCommitted) {
-          const mark = h('mark', 'proof-preview-mark', partial?.edits?.[d.id] ?? d.rev_text);
+          const val = partial?.edits?.[d.id] ?? d.rev_text;
+          const mark = h('mark', 'proof-preview-mark', val);
           mark.dataset.deltaId = String(d.id);
           marked.append(mark);
+          builtText += val;
           paintedAny = true;
         } else if (isActive && isDeltaPending) {
           if (inlineTracked) {
@@ -216,12 +225,14 @@ export function updateSpan(span: HTMLElement, c: Change, ctx: RenderContext): vo
                 wrap.classList.add('is-returned');
               }
               marked.append(wrap);
+              builtText += d.orig_text;
               paintedAny = true;
             } else if (d.orig_text && !d.rev_text) {
               const del = h('del', 'inline-del is-delete', d.orig_text);
               del.dataset.deltaId = String(d.id);
               if (draftAdopting) del.dataset.draft = 'adopt';
               marked.append(del);
+              builtText += d.orig_text;
               paintedAny = true;
             } else if (!d.orig_text && d.rev_text) {
               const ins = h('span', 'inline-ins-only');
@@ -230,34 +241,45 @@ export function updateSpan(span: HTMLElement, c: Change, ctx: RenderContext): vo
               if (draftAdopting) ins.dataset.draft = 'adopt';
               marked.append(ins);
               paintedAny = true;
-            } else {
+            } else if (d.orig_text) {
               marked.append(d.orig_text);
+              builtText += d.orig_text;
             }
           } else if (d.orig_text) {
             const mark = h('mark', 'proof-original', d.orig_text);
             mark.dataset.deltaId = String(d.id);
             marked.append(mark);
+            builtText += d.orig_text;
             paintedAny = true;
-          } else {
+          } else if (d.orig_text) {
             marked.append(d.orig_text);
+            builtText += d.orig_text;
           }
         } else if (!isActive && isDeltaPending && d.orig_text) {
           const phrase = h('span', 'pending-phrase', d.orig_text);
           phrase.dataset.tier = c.signals.tier;
           marked.append(phrase);
+          builtText += d.orig_text;
           paintedAny = true;
-        } else {
+        } else if (d.orig_text) {
           marked.append(d.orig_text);
+          builtText += d.orig_text;
         }
         offset = end;
       }
-      marked.append(decoder.decode(bytes.subarray(offset)));
-      if (paintedAny && marked.textContent === text) {
+      if (offset < bytes.length) {
+        const tail = decoder.decode(bytes.subarray(offset));
+        marked.append(tail);
+        builtText += tail;
+      }
+      if (paintedAny && builtText === text) {
         span.replaceChildren(marked);
         span.classList.add('has-inline-phrases');
         if (isActive && inlineTracked) span.classList.add('is-inline-tracked');
+        painted = true;
       }
     }
+    if (!painted) span.textContent = text;
   } else if (ctx.xray || (dec === 'Pending' && !ctx.readOnly) || isActive) {
     // Empty original position (pure insertion or accepted deletion).
     const pending = !ctx.xray && hasOpen && !ctx.readOnly;
@@ -288,43 +310,342 @@ export function updateSpan(span: HTMLElement, c: Change, ctx: RenderContext): vo
   }
 }
 
+const activeParaByPaper = new WeakMap<HTMLElement, HTMLElement | null>();
+const activeCardByPaper = new WeakMap<HTMLElement, HTMLElement | null>();
+const marginBarRafByPaper = new WeakMap<HTMLElement, number>();
+
+interface PaperLayoutState {
+  tape: DocumentTape;
+  readOnly: boolean;
+  xray: boolean;
+  gaps: string[];
+  gapFirstPara: HTMLParagraphElement[];
+  gapLastPara: HTMLParagraphElement[];
+}
+const layoutByPaper = new WeakMap<HTMLElement, PaperLayoutState>();
+
+/**
+ * Exact mirror of Rust `ad_core::merge::resolved_layout` under `PendingPolicy::SafeDefault`.
+ * Computes all segment gaps in pure TS (~0.15 ms on 100k chars) without serializing the tape to WASM.
+ */
+export function computeSafeLayoutGaps(
+  tape: DocumentTape,
+  view: Utf8TapeView,
+  decisions: Decision[],
+): string[] {
+  const segs = tape.segments;
+  const gaps = new Array<string>(segs.length + 1);
+  const firstChange = tape.changes[0];
+  let followRev = false;
+  if (firstChange) {
+    const d0 = decisions[firstChange.id];
+    followRev = d0 === 'Rejected'
+      ? false
+      : d0 === 'Pending'
+        ? pendingUsesRevisionByDefault(firstChange.signals)
+        : true;
+  }
+  let carriedParaBreak: string | null = null;
+  let hasOut = false;
+
+  for (let i = 0; i < segs.length; i += 1) {
+    const seg = segs[i];
+    if (seg.change_id === null) {
+      const rawGap = followRev
+        ? (seg.rev_gap !== null ? view.rev(seg.rev_gap) : '')
+        : (seg.orig_gap !== null ? view.orig(seg.orig_gap) : '');
+      let gap = rawGap;
+      if (carriedParaBreak !== null) {
+        const pb = carriedParaBreak;
+        carriedParaBreak = null;
+        if (!followRev && !rawGap.includes('\n') && hasOut) gap = pb;
+      }
+      gaps[i] = gap;
+      if (!hasOut && (gap.length > 0 || (seg.orig_span !== null && seg.orig_span.start < seg.orig_span.end))) {
+        hasOut = true;
+      }
+    } else {
+      const c = tape.changes[seg.change_id];
+      const dec = decisions[c.id];
+      let useRev: boolean;
+      let isEmpty: boolean;
+      if (dec === 'Rejected') {
+        useRev = false;
+        isEmpty = c.orig.start >= c.orig.end;
+      } else if (dec === 'Pending') {
+        useRev = pendingUsesRevisionByDefault(c.signals);
+        isEmpty = useRev ? c.rev.start >= c.rev.end : c.orig.start >= c.orig.end;
+      } else if (dec === 'Accepted') {
+        useRev = true;
+        isEmpty = c.rev.start >= c.rev.end;
+      } else if ('Edited' in dec) {
+        useRev = true;
+        isEmpty = dec.Edited.length === 0;
+      } else {
+        useRev = true;
+        isEmpty = resolveChangeText(c, view.orig(c.orig), view.rev(c.rev), dec, applyPartialRevert, false).length === 0;
+      }
+      const hasGo = seg.orig_gap !== null;
+      const hasGr = seg.rev_gap !== null;
+      const rawGap = useRev
+        ? (hasGr ? view.rev(seg.rev_gap) : hasGo ? view.orig(seg.orig_gap) : '')
+        : (hasGo ? view.orig(seg.orig_gap) : hasGr ? view.rev(seg.rev_gap) : '');
+      if (isEmpty) {
+        if (carriedParaBreak === null && hasGo) {
+          const og = view.orig(seg.orig_gap);
+          if (og.includes('\n\n')) carriedParaBreak = og;
+        }
+        gaps[i] = '';
+      } else {
+        let gap = rawGap;
+        if (carriedParaBreak !== null) {
+          const pb = carriedParaBreak;
+          carriedParaBreak = null;
+          if (!useRev && !rawGap.includes('\n') && hasOut) gap = pb;
+        }
+        gaps[i] = gap;
+        hasOut = true;
+      }
+      followRev = useRev;
+    }
+  }
+  gaps[segs.length] = followRev ? view.rev(tape.tail_rev) : view.orig(tape.tail_orig);
+  return gaps;
+}
+
+export function tryPatchProofsheetLayout(
+  paper: HTMLElement,
+  spans: Map<number, HTMLElement>,
+  dirtyCids: Iterable<number>,
+  ctx: RenderContext,
+): boolean {
+  const layout = layoutByPaper.get(paper);
+  const readOnly = Boolean(ctx.readOnly);
+  if (!layout || layout.tape !== ctx.tape || layout.readOnly !== readOnly || layout.xray !== ctx.xray) {
+    return false;
+  }
+  const segs = ctx.tape.segments;
+  const m = segs.length;
+  const nextGaps = !readOnly && !ctx.xray && ctx.view.variableGaps
+    ? computeSafeLayoutGaps(ctx.tape, ctx.view, ctx.decisions)
+    : layout.gaps;
+
+  let minG = -1;
+  let maxG = -1;
+  if (nextGaps !== layout.gaps) {
+    for (let g = 0; g <= m; g += 1) {
+      if (nextGaps[g] !== layout.gaps[g]) {
+        if (minG < 0) minG = g;
+        maxG = g;
+      }
+    }
+  }
+
+  if (minG < 0) {
+    syncChangedSpans(spans, dirtyCids, ctx);
+    return true;
+  }
+
+  // Expand to nearest unchanged paragraph-break boundaries around [minG, maxG].
+  let left = minG;
+  while (left > 0 && !(layout.gaps[left] === nextGaps[left] && layout.gaps[left].includes('\n\n'))) {
+    left -= 1;
+  }
+  let right = maxG + 1;
+  while (right <= m && !(layout.gaps[right] === nextGaps[right] && layout.gaps[right].includes('\n\n'))) {
+    right += 1;
+  }
+
+  const firstOldPara = left === 0 ? layout.gapFirstPara[0] : layout.gapLastPara[left];
+  const lastOldPara = right > m ? layout.gapLastPara[m] : layout.gapFirstPara[right];
+  if (!firstOldPara?.isConnected || !lastOldPara?.isConnected || firstOldPara.parentElement !== paper || lastOldPara.parentElement !== paper) {
+    return false;
+  }
+
+  const oldParas: HTMLParagraphElement[] = [];
+  let cursor: Element | null = firstOldPara;
+  let reachedEnd = false;
+  while (cursor) {
+    if (cursor.tagName === 'P' && (cursor as HTMLElement).dataset.para !== undefined) {
+      oldParas.push(cursor as HTMLParagraphElement);
+      if (cursor === lastOldPara) { reachedEnd = true; break; }
+      if (oldParas.length > 32) return false;
+    }
+    cursor = cursor.nextElementSibling;
+  }
+  if (!reachedEnd || oldParas.length === 0) return false;
+
+  const prevFocused = document.activeElement instanceof HTMLElement && oldParas.some((p) => p.contains(document.activeElement))
+    ? document.activeElement
+    : null;
+
+  const startParaIdx = Number(firstOldPara.dataset.para);
+  const newParas: HTMLParagraphElement[] = [];
+  const frag = document.createDocumentFragment();
+  const makePara = (): HTMLParagraphElement => {
+    const idx = startParaIdx + newParas.length;
+    const p = h('p', idx === 0 ? 'para-heading' : idx >= 8 ? 'para-deferred' : undefined);
+    p.dataset.para = String(idx);
+    newParas.push(p);
+    return frag.appendChild(p);
+  };
+
+  let curP = makePara();
+  const appendGap = (gIdx: number, gap: string): void => {
+    layout.gapFirstPara[gIdx] = curP;
+    if (gap) {
+      const parts = gap.split(/\n{2,}/);
+      for (let k = 0; k < parts.length; k += 1) {
+        if (k > 0) curP = makePara();
+        if (parts[k]) curP.append(parts[k]);
+      }
+    }
+    layout.gapLastPara[gIdx] = curP;
+  };
+
+  if (left === 0) {
+    appendGap(0, nextGaps[0]);
+  } else {
+    const lParts = nextGaps[left].split(/\n{2,}/);
+    const lTail = lParts[lParts.length - 1];
+    if (lTail) curP.append(lTail);
+    layout.gapLastPara[left] = curP;
+  }
+
+  const segEnd = Math.min(right, m);
+  for (let i = left; i < segEnd; i += 1) {
+    if (i > left) appendGap(i, nextGaps[i]);
+    const seg = segs[i];
+    if (seg.change_id === null) {
+      const eq = ctx.view.orig(seg.orig_span);
+      if (eq) curP.append(eq);
+      continue;
+    }
+    const existingSpan = spans.get(seg.change_id);
+    if (!existingSpan) return false;
+    curP.appendChild(existingSpan);
+  }
+
+  if (right <= m) {
+    const rParts = nextGaps[right].split(/\n{2,}/);
+    if (rParts[0]) curP.append(rParts[0]);
+    layout.gapFirstPara[right] = curP;
+  } else {
+    appendGap(m, nextGaps[m]);
+  }
+
+  paper.insertBefore(frag, firstOldPara);
+  for (const oldP of oldParas) oldP.remove();
+  if (prevFocused && prevFocused.isConnected) prevFocused.focus({ preventScroll: true });
+  layout.gaps = nextGaps;
+
+  if (newParas.length !== oldParas.length) {
+    let idx = startParaIdx + newParas.length;
+    let sib = newParas[newParas.length - 1].nextElementSibling;
+    while (sib) {
+      if (sib.tagName === 'P' && (sib as HTMLElement).dataset.para !== undefined) {
+        (sib as HTMLElement).dataset.para = String(idx);
+        sib.classList.toggle('para-heading', idx === 0);
+        sib.classList.toggle('para-deferred', idx >= 8);
+        idx += 1;
+      }
+      sib = sib.nextElementSibling;
+    }
+  }
+
+  syncChangedSpans(spans, dirtyCids, ctx);
+  syncParaMarginMarks(newParas, ctx);
+  const nextSpan = ctx.activeCid !== null ? spans.get(ctx.activeCid) : undefined;
+  const nextActivePara = nextSpan?.parentElement?.dataset.para !== undefined ? nextSpan.parentElement : null;
+  activeParaByPaper.set(paper, nextActivePara);
+  return true;
+}
+
+export function getActiveVerdictCard(paper: HTMLElement): HTMLElement | null {
+  const cached = activeCardByPaper.get(paper);
+  if (cached && cached.parentElement === paper) return cached;
+  const found = paper.querySelector<HTMLElement>('.verdict-card');
+  activeCardByPaper.set(paper, found);
+  return found;
+}
+
 const syncParaMarginMarks = (paragraphs: Iterable<HTMLElement>, ctx: RenderContext): void => {
   for (const p of paragraphs) {
     let tier: '' | 'SemanticRisk' | 'VoiceSlop' = '';
     let hasAnyVisible = false;
     let hasPendingVisible = false;
-    p.querySelectorAll<HTMLElement>('.unit-span[data-cid]').forEach((s) => {
-      const c = ctx.tape.changes[Number(s.dataset.cid)];
-      if (!c) return;
+    let hasActive = false;
+    const kids = p.children;
+    for (let i = 0; i < kids.length; i += 1) {
+      const s = kids[i] as HTMLElement;
+      const cidStr = s.dataset.cid;
+      if (cidStr === undefined) continue;
+      const c = ctx.tape.changes[Number(cidStr)];
+      if (!c) continue;
+      if (c.id === ctx.activeCid) hasActive = true;
       if (ctx.filters[c.signals.tier]) hasAnyVisible = true;
-      if (!pendingParts(ctx.decisions[c.id], c)) return;
+      if (!pendingParts(ctx.decisions[c.id], c)) continue;
       if (ctx.filters[c.signals.tier]) hasPendingVisible = true;
       if (c.signals.tier === 'SemanticRisk') tier = 'SemanticRisk';
       else if (c.signals.tier === 'VoiceSlop' && tier !== 'SemanticRisk') tier = 'VoiceSlop';
-    });
-    if (tier) p.dataset.marginRisk = tier; else delete p.dataset.marginRisk;
-    if (!ctx.readOnly && hasAnyVisible && !hasPendingVisible) p.dataset.paraSettled = 'true';
-    else delete p.dataset.paraSettled;
+    }
+    if (tier) {
+      if (p.dataset.marginRisk !== tier) p.dataset.marginRisk = tier;
+    } else if (p.dataset.marginRisk !== undefined) {
+      delete p.dataset.marginRisk;
+    }
+    if (!ctx.readOnly && hasAnyVisible && !hasPendingVisible) {
+      if (p.dataset.paraSettled !== 'true') p.dataset.paraSettled = 'true';
+    } else if (p.dataset.paraSettled !== undefined) {
+      delete p.dataset.paraSettled;
+    }
+    if (hasActive) {
+      if (p.dataset.paraActive !== 'true') p.dataset.paraActive = 'true';
+    } else if (p.dataset.paraActive !== undefined) {
+      delete p.dataset.paraActive;
+    }
   }
 };
 
 export const syncSpans = (spans: Map<number, HTMLElement>, ctx: RenderContext): void => {
-  for (const [cid, span] of spans) if (!span.isContentEditable) updateSpan(span, ctx.tape.changes[cid], ctx);
-  const first = spans.values().next().value;
-  const paper = first?.closest('#manuscript-paper');
-  if (paper) syncParaMarginMarks(paper.querySelectorAll<HTMLElement>('p[data-para]'), ctx);
+  const touched = new Set<HTMLElement>();
+  let paper: HTMLElement | null = null;
+  let activePara: HTMLElement | null = null;
+  for (const [cid, span] of spans) {
+    if (!span.isContentEditable) updateSpan(span, ctx.tape.changes[cid], ctx);
+    const p = span.parentElement;
+    if (p && p.dataset.para !== undefined) {
+      touched.add(p);
+      if (cid === ctx.activeCid) activePara = p;
+      if (!paper && p.parentElement?.id === 'manuscript-paper') paper = p.parentElement;
+    }
+  }
+  syncParaMarginMarks(touched, ctx);
+  if (paper) activeParaByPaper.set(paper, activePara);
 };
 
 export const syncChangedSpans = (spans: Map<number, HTMLElement>, cids: Iterable<number>, ctx: RenderContext): void => {
   const paragraphs = new Set<HTMLElement>();
+  let paper: HTMLElement | null = null;
   for (const cid of cids) {
     const span = spans.get(cid);
     const c = ctx.tape.changes[cid];
     if (span && c && !span.isContentEditable) {
       updateSpan(span, c, ctx);
-      const paragraph = span.closest<HTMLElement>('p[data-para]');
-      if (paragraph) paragraphs.add(paragraph);
+      const paragraph = span.parentElement?.dataset.para !== undefined ? span.parentElement : span.closest<HTMLElement>('p[data-para]');
+      if (paragraph) {
+        paragraphs.add(paragraph);
+        if (!paper && paragraph.parentElement?.id === 'manuscript-paper') paper = paragraph.parentElement;
+      }
     }
+  }
+  if (paper) {
+    const prevActivePara = activeParaByPaper.get(paper);
+    if (prevActivePara && prevActivePara.isConnected) paragraphs.add(prevActivePara);
+    const nextSpan = ctx.activeCid !== null ? spans.get(ctx.activeCid) : undefined;
+    const nextActivePara = nextSpan?.parentElement?.dataset.para !== undefined ? nextSpan.parentElement : null;
+    if (nextActivePara) paragraphs.add(nextActivePara);
+    activeParaByPaper.set(paper, nextActivePara);
   }
   syncParaMarginMarks(paragraphs, ctx);
 };
@@ -334,35 +655,93 @@ export function renderProofsheet(paper: HTMLElement, getCtx: () => RenderContext
   const frag = document.createDocumentFragment();
   const spans = new Map<number, HTMLElement>();
   let paraIdx = 0;
+  let curTier: '' | 'SemanticRisk' | 'VoiceSlop' = '';
+  let curAnyVisible = false;
+  let curPendingVisible = false;
+  let curActive = false;
+  let activePara: HTMLElement | null = null;
+
+  const finalizePara = (p: HTMLParagraphElement): void => {
+    if (curTier) p.dataset.marginRisk = curTier;
+    if (!ctx.readOnly && curAnyVisible && !curPendingVisible) p.dataset.paraSettled = 'true';
+    if (curActive) {
+      p.dataset.paraActive = 'true';
+      activePara = p;
+    }
+  };
+
+  let curP: HTMLParagraphElement | null = null;
   const makePara = (): HTMLParagraphElement => {
+    if (curP) finalizePara(curP);
+    curTier = '';
+    curAnyVisible = false;
+    curPendingVisible = false;
+    curActive = false;
     const p = h('p', paraIdx === 0 ? 'para-heading' : paraIdx >= 8 ? 'para-deferred' : undefined);
     p.dataset.para = String(paraIdx++);
-    return frag.appendChild(p);
+    curP = frag.appendChild(p);
+    return curP;
   };
-  let curP = makePara();
-  const appendGap = (gap: string): void => {
-    if (gap) gap.split(/\n{2,}/).forEach((part, i) => { if (i > 0) curP = makePara(); if (part) curP.append(part); });
-  };
-  const needsLayout = ctx.view.variableGaps && !ctx.readOnly && !ctx.xray &&
-    ctx.tape.changes.some(c => {
-      const d = ctx.decisions[c.id];
-      return d === 'Pending' ? pendingUsesRevisionByDefault(c.signals) : d !== 'Rejected';
-    });
-  const gaps = needsLayout ? resolvedGaps(ctx.tape, ctx.decisions) : null;
+  makePara();
+
+  const segs = ctx.tape.segments;
+  const gapFirstPara = new Array<HTMLParagraphElement>(segs.length + 1);
+  const gapLastPara = new Array<HTMLParagraphElement>(segs.length + 1);
+  const resolvedGapsArr = !ctx.readOnly && !ctx.xray && ctx.view.variableGaps
+    ? computeSafeLayoutGaps(ctx.tape, ctx.view, ctx.decisions)
+    : null;
   const revised = ctx.readOnly && !ctx.xray;
-  for (const [i, seg] of ctx.tape.segments.entries()) {
-    appendGap(gaps?.[i] ?? (revised ? ctx.view.rev(seg.rev_gap) : ctx.view.orig(seg.orig_gap)));
-    if (seg.change_id === null) { const eq = ctx.view.orig(seg.orig_span); if (eq) curP.append(eq); continue; }
+  const usedGaps = resolvedGapsArr ?? new Array<string>(segs.length + 1);
+
+  const appendGap = (gIdx: number, gap: string): void => {
+    gapFirstPara[gIdx] = curP!;
+    if (gap) {
+      const parts = gap.split(/\n{2,}/);
+      for (let i = 0; i < parts.length; i += 1) {
+        if (i > 0) makePara();
+        if (parts[i]) curP!.append(parts[i]);
+      }
+    }
+    gapLastPara[gIdx] = curP!;
+  };
+  for (let i = 0; i < segs.length; i += 1) {
+    const seg = segs[i];
+    const gap = resolvedGapsArr ? resolvedGapsArr[i] : (revised ? ctx.view.rev(seg.rev_gap) : ctx.view.orig(seg.orig_gap));
+    if (!resolvedGapsArr) usedGaps[i] = gap;
+    appendGap(i, gap);
+    if (seg.change_id === null) { const eq = ctx.view.orig(seg.orig_span); if (eq) curP!.append(eq); continue; }
     const c = ctx.tape.changes[seg.change_id];
     const span = Object.assign(h('span', 'unit-span'), { tabIndex: 0 });
     span.dataset.cid = String(c.id);
     updateSpan(span, c, ctx);
-    spans.set(c.id, curP.appendChild(span));
+    spans.set(c.id, curP!.appendChild(span));
+    if (c.id === ctx.activeCid) curActive = true;
+    const tier = c.signals.tier;
+    if (ctx.filters[tier]) curAnyVisible = true;
+    if (pendingParts(ctx.decisions[c.id], c) > 0) {
+      if (ctx.filters[tier]) curPendingVisible = true;
+      if (tier === 'SemanticRisk') curTier = 'SemanticRisk';
+      else if (tier === 'VoiceSlop' && curTier !== 'SemanticRisk') curTier = 'VoiceSlop';
+    }
   }
-  appendGap(gaps?.at(-1) ?? (revised ? ctx.view.rev(ctx.tape.tail_rev) : ctx.view.orig(ctx.tape.tail_orig)));
+  const tailGap = resolvedGapsArr
+    ? resolvedGapsArr[segs.length]
+    : (revised ? ctx.view.rev(ctx.tape.tail_rev) : ctx.view.orig(ctx.tape.tail_orig));
+  if (!resolvedGapsArr) usedGaps[segs.length] = tailGap;
+  appendGap(segs.length, tailGap);
+  if (curP) finalizePara(curP);
+  activeParaByPaper.set(paper, activePara);
+  activeCardByPaper.set(paper, null);
+  layoutByPaper.set(paper, {
+    tape: ctx.tape,
+    readOnly: Boolean(ctx.readOnly),
+    xray: ctx.xray,
+    gaps: usedGaps,
+    gapFirstPara,
+    gapLastPara,
+  });
   paper.replaceChildren(frag);
   paper.classList.toggle('show-surface', ctx.filters.SurfaceCopyedit);
-  syncParaMarginMarks(paper.querySelectorAll<HTMLElement>('p[data-para]'), ctx);
   const openEdit = (s: HTMLElement): void => {
     if (s.isContentEditable) return;
     const live = getCtx();
@@ -445,7 +824,20 @@ function cardIcon(kind: 'keep' | 'adopt' | 'more'): SVGSVGElement {
 function detectMixedParaOverlap(c: Change, ctx: RenderContext, span?: HTMLElement): { phrase: string; paraCids: number[]; stitched: string } | null {
   const para = c.orig.paragraph ?? c.rev.paragraph;
   if (para === null) return null;
-  const peers = ctx.tape.changes.filter((x) => (x.orig.paragraph ?? x.rev.paragraph) === para);
+  let peers: Change[];
+  const paraEl = span?.parentElement?.dataset.para !== undefined ? span.parentElement : span?.closest<HTMLElement>('p[data-para]');
+  if (paraEl) {
+    peers = [];
+    const kids = paraEl.children;
+    for (let i = 0; i < kids.length; i += 1) {
+      const cidStr = (kids[i] as HTMLElement).dataset.cid;
+      if (cidStr === undefined) continue;
+      const peer = ctx.tape.changes[Number(cidStr)];
+      if (peer) peers.push(peer);
+    }
+  } else {
+    peers = ctx.tape.changes.filter((x) => (x.orig.paragraph ?? x.rev.paragraph) === para);
+  }
   if (peers.length < 2) return null;
   const rejTexts: string[] = [];
   const accTexts: string[] = [];
@@ -482,11 +874,13 @@ function hasOtherPending(ctx: RenderContext, excludeCid: number): boolean {
 }
 
 export function removeVerdictCard(paper: HTMLElement): void {
-  paper.querySelector('.verdict-card')?.remove();
+  const card = getActiveVerdictCard(paper);
+  if (card) card.remove();
+  activeCardByPaper.set(paper, null);
 }
 
 export function togglePartialDrawer(paper: HTMLElement, open?: boolean): boolean {
-  const card = paper.querySelector<HTMLElement>('.verdict-card');
+  const card = getActiveVerdictCard(paper);
   const toggleBtn = card?.querySelector<HTMLButtonElement>('[data-card-role="partial-toggle"]');
   if (!toggleBtn) return false;
   const cur = toggleBtn.getAttribute('aria-expanded') === 'true';
@@ -495,7 +889,7 @@ export function togglePartialDrawer(paper: HTMLElement, open?: boolean): boolean
 }
 
 export function closeCardMoreDrawer(paper: HTMLElement): boolean {
-  const card = paper.querySelector<HTMLElement>('.verdict-card');
+  const card = getActiveVerdictCard(paper);
   const moreBtn = card?.querySelector<HTMLButtonElement>('.verdict-more-btn[aria-expanded="true"]');
   if (!moreBtn) return false;
   moreBtn.click();
@@ -503,13 +897,64 @@ export function closeCardMoreDrawer(paper: HTMLElement): boolean {
 }
 
 export function flashCardKey(paper: HTMLElement, role: string): void {
-  const target = paper.querySelector<HTMLElement>(`.verdict-card [data-dock-role="${role}"]`)
+  const card = getActiveVerdictCard(paper);
+  const target = card?.querySelector<HTMLElement>(`[data-dock-role="${role}"]`)
     ?? document.querySelector<HTMLElement>(`[data-key-role="${role}"]`);
   if (!target) return;
-  target.classList.remove('is-key-pressed');
-  void target.offsetWidth;
   target.classList.add('is-key-pressed');
-  window.setTimeout(() => target.classList.remove('is-key-pressed'), 220);
+  window.setTimeout(() => target.classList.remove('is-key-pressed'), 180);
+}
+
+function scheduleMarginBarPosition(
+  paper: HTMLElement,
+  stage: HTMLElement,
+  bar: HTMLElement,
+  target: HTMLElement,
+  tone: string,
+): void {
+  bar.dataset.tone = tone;
+  const prevRaf = marginBarRafByPaper.get(paper);
+  if (prevRaf) cancelAnimationFrame(prevRaf);
+  const id = window.requestAnimationFrame(() => {
+    marginBarRafByPaper.delete(paper);
+    if (!stage.isConnected || !target.isConnected) {
+      bar.dataset.visible = 'false';
+      return;
+    }
+    const stageR = stage.getBoundingClientRect();
+    const targetR = target.getBoundingClientRect();
+    if (stageR.width === 0 || targetR.height === 0) {
+      bar.dataset.visible = 'false';
+      return;
+    }
+    const cssW = stage.offsetWidth;
+    const scale = cssW > 0 ? stageR.width / cssW : 1;
+    const top = Math.max(8, Math.round((targetR.top - stageR.top) / scale));
+    const height = Math.max(22, Math.round(targetR.height / scale));
+    bar.style.transform = `translate3d(0, ${top}px, 0)`;
+    bar.style.height = `${height}px`;
+    bar.dataset.visible = 'true';
+  });
+  marginBarRafByPaper.set(paper, id);
+}
+
+export function syncPaperMarginBarOnly(
+  paper: HTMLElement, spans: Map<number, HTMLElement>, ctx: RenderContext,
+): void {
+  const stage = paper.parentElement;
+  const bar = document.getElementById('paper-margin-active');
+  if (!stage || !bar) return;
+  const span = ctx.activeCid !== null ? spans.get(ctx.activeCid) : undefined;
+  const c = ctx.activeCid !== null ? ctx.tape.changes[ctx.activeCid] : undefined;
+  if (!span || !c) {
+    bar.dataset.visible = 'false';
+    return;
+  }
+  const para = span.parentElement?.dataset.para !== undefined ? span.parentElement : span.closest<HTMLElement>('p[data-para]');
+  const dec = ctx.decisions[c.id];
+  const tag = decisionTag(dec);
+  const tone = tag === 'Rejected' ? 'kept' : tag === 'Accepted' || tag === 'Edited' ? 'adopted' : c.signals.tier === 'VoiceSlop' ? 'slop' : 'risk';
+  scheduleMarginBarPosition(paper, stage, bar, para ?? span, tone);
 }
 
 export function syncPaperMarginIndicator(
@@ -522,42 +967,36 @@ export function syncPaperMarginIndicator(
   const span = ctx.activeCid !== null ? spans.get(ctx.activeCid) : undefined;
   const c = ctx.activeCid !== null ? ctx.tape.changes[ctx.activeCid] : undefined;
   if (!span || !c) {
+    const prevRaf = marginBarRafByPaper.get(paper);
+    if (prevRaf) { cancelAnimationFrame(prevRaf); marginBarRafByPaper.delete(paper); }
     bar.dataset.visible = 'false';
     removeVerdictCard(paper);
     return;
   }
 
-  const existing = paper.querySelector<HTMLElement>('.verdict-card');
-  if (existing && existing.dataset.cid !== String(c.id)) existing.remove();
+  let existing = getActiveVerdictCard(paper);
+  if (existing && existing.dataset.cid !== String(c.id)) {
+    existing.remove();
+    existing = null;
+    activeCardByPaper.set(paper, null);
+  }
 
-  const para = span.closest<HTMLElement>('p[data-para]');
+  const para = span.parentElement?.dataset.para !== undefined ? span.parentElement : span.closest<HTMLElement>('p[data-para]');
   const dec = ctx.decisions[c.id];
   const tag = decisionTag(dec);
   const tone = tag === 'Rejected' ? 'kept' : tag === 'Accepted' || tag === 'Edited' ? 'adopted' : c.signals.tier === 'VoiceSlop' ? 'slop' : 'risk';
 
-  // Position the gliding margin rule against the active paragraph/span cleanly.
-  const stageR = stage.getBoundingClientRect();
-  const targetR = (para ?? span).getBoundingClientRect();
-  if (stageR.width === 0 || targetR.height === 0) {
-    bar.dataset.visible = 'false';
-    removeVerdictCard(paper);
-    return;
-  }
-  const scale = stageR.width / parseFloat(getComputedStyle(stage).width) || 1;
-  const top = Math.max(8, Math.round((targetR.top - stageR.top) / scale));
-  const height = Math.max(22, Math.round(targetR.height / scale));
-  bar.style.transform = `translate3d(0, ${top}px, 0)`;
-  bar.style.height = `${height}px`;
-  bar.dataset.tone = tone;
-  bar.dataset.visible = 'true';
-
   if (ctx.readOnly || ctx.xray || span.isContentEditable || !para) {
     if (!span.isContentEditable) removeVerdictCard(paper);
+    scheduleMarginBarPosition(paper, stage, bar, para ?? span, tone);
     return;
   }
 
   const wired = wiredPointerPapers.get(paper);
-  if (!wired) return;
+  if (!wired) {
+    scheduleMarginBarPosition(paper, stage, bar, para, tone);
+    return;
+  }
   const cb = wired.cb;
   const t = (k: TextKey, ...a: (string | number)[]): string => tr(ctx.locale, k, ...a);
 
@@ -568,6 +1007,8 @@ export function syncPaperMarginIndicator(
   card.dataset.tone = tone;
   card.dataset.state = tag;
   if (para.nextElementSibling !== card) para.insertAdjacentElement('afterend', card);
+  activeCardByPaper.set(paper, card);
+  scheduleMarginBarPosition(paper, stage, bar, para, tone);
 
   const origText = ctx.view.orig(c.orig);
   const revText = ctx.view.rev(c.rev);
@@ -979,7 +1420,7 @@ export function startInlineEdit(
   try { span.contentEditable = 'plaintext-only'; if (!span.isContentEditable) span.contentEditable = 'true'; }
   catch { span.contentEditable = 'true'; }
 
-  const card = paper?.querySelector<HTMLElement>('.verdict-card') ?? null;
+  const card = paper ? getActiveVerdictCard(paper) : null;
   const prevCardChildren = card ? Array.from(card.childNodes) : [];
   let composing = false;
   const ac = new AbortController();

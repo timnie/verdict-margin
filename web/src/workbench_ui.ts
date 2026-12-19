@@ -1,8 +1,8 @@
 import { tr, type TextKey } from './i18n';
-import { btn, displayKindLabel, formatDeltaPill, h, visibleChanges, type ProofsheetCallbacks, type RenderContext } from './proofsheet';
+import { displayKindLabel, formatDeltaPill, h, type ProofsheetCallbacks, type RenderContext } from './proofsheet';
 import {
   decisionTag, isResolved, pendingParts, reviewStatus,
-  type Change, type DocMeta, type RiskTier,
+  type Change, type DocMeta, type Locale, type RiskTier,
 } from './types';
 
 export interface TriageSidebarOpts {
@@ -55,14 +55,6 @@ function scrollPaperIfNeeded(span: HTMLElement | undefined, forceCenter = false)
 }
 export { scrollPaperIfNeeded };
 
-function scrollRowIfNeeded(row: HTMLElement | null, container: HTMLElement): void {
-  if (!row || row.hidden) return;
-  const rr = row.getBoundingClientRect();
-  const cr = container.getBoundingClientRect();
-  if (rr.top >= cr.top + 8 && rr.bottom <= cr.bottom - 8) return;
-  row.scrollIntoView({ block: 'nearest', behavior: 'auto' });
-}
-
 function isPunctOnlyDelta(d: Change['signals']['deltas'][number]): boolean {
   const o = d.orig_text.trim();
   const r = d.rev_text.trim();
@@ -76,37 +68,38 @@ function summarizeDeltas(c: Change, ctx: RenderContext): string {
   const meaningful = deltas.filter((d) => !isPunctOnlyDelta(d));
   const pool = meaningful.length > 0 ? meaningful : deltas;
   // Prefer substantive deletions / content changes over tiny punctuation diffs.
-  const ranked = [...pool].sort((a, b) => {
-    const score = (d: typeof a): number => {
-      const len = Math.max(d.orig_text.length, d.rev_text.length);
-      return (/[0-9０-９%]/.test(d.orig_text + d.rev_text) ? 200 : 0) + (d.kind === 'Delete' && len >= 6 ? 120 : 0) + len;
-    };
-    return score(b) - score(a);
-  });
-  const first = formatDeltaPill(ranked[0]);
-  return first;
+  let best = pool[0];
+  let bestScore = -1;
+  for (const d of pool) {
+    const len = Math.max(d.orig_text.length, d.rev_text.length);
+    const score = (/[0-9０-９%]/.test(d.orig_text + d.rev_text) ? 200 : 0)
+      + (d.kind === 'Delete' && len >= 6 ? 120 : 0)
+      + len;
+    if (score > bestScore) {
+      bestScore = score;
+      best = d;
+    }
+  }
+  return formatDeltaPill(best);
 }
 
-function syncGlidePill(rail: HTMLElement, activeRow: HTMLElement | null): void {
-  let pill = rail.querySelector<HTMLElement>(':scope > .sidebar-glide-pill');
-  if (!pill) {
-    pill = h('div', 'sidebar-glide-pill');
-    pill.setAttribute('aria-hidden', 'true');
-    rail.prepend(pill);
-  }
-  if (!activeRow || activeRow.hidden) {
-    pill.dataset.visible = 'false';
-    return;
-  }
-  const top = activeRow.offsetTop;
-  const height = activeRow.offsetHeight;
-  if (height === 0) {
-    pill.dataset.visible = 'false';
-    return;
-  }
-  pill.style.transform = `translate3d(0, ${top}px, 0)`;
-  pill.style.height = `${height}px`;
-  pill.dataset.visible = 'true';
+interface CachedRowCopy {
+  locale: Locale;
+  title: string;
+  snippet: string;
+}
+const rowCopyCache = new WeakMap<Change, CachedRowCopy>();
+
+function getRowCopy(c: Change, ctx: RenderContext): CachedRowCopy {
+  const hit = rowCopyCache.get(c);
+  if (hit && hit.locale === ctx.locale) return hit;
+  const next: CachedRowCopy = {
+    locale: ctx.locale,
+    title: displayKindLabel(c, ctx.locale),
+    snippet: summarizeDeltas(c, ctx),
+  };
+  rowCopyCache.set(c, next);
+  return next;
 }
 
 const TIER_ORDER: readonly { tier: RiskTier; labelKey: TextKey }[] = [
@@ -115,107 +108,718 @@ const TIER_ORDER: readonly { tier: RiskTier; labelKey: TextKey }[] = [
   { tier: 'SurfaceCopyedit', labelKey: 'tier3Short' },
 ];
 
+type RailEntry =
+  | {
+      kind: 'group';
+      tier: RiskTier;
+      label: string;
+      count: number;
+      actionKind: 'slop' | 'reverted' | null;
+      actionLabel: string;
+    }
+  | {
+      kind: 'row';
+      change: Change;
+      tier: RiskTier;
+    };
+
+interface RowHandle {
+  el: HTMLButtonElement;
+  dot: HTMLSpanElement;
+  title: HTMLSpanElement;
+  para: HTMLSpanElement;
+  snippet: HTMLSpanElement;
+  cid: number;
+  tier: RiskTier | '';
+  resolved: boolean | null;
+  active: boolean | null;
+  titleText: string;
+  paraText: string;
+  snippetText: string;
+}
+
+interface GroupHandle {
+  el: HTMLDivElement;
+  labelText: Text;
+  countEl: HTMLSpanElement;
+  actionBtn: HTMLButtonElement | null;
+  actionKind: 'slop' | 'reverted' | null;
+  labelStr: string;
+  countStr: string;
+  actionStr: string;
+}
+
+interface RailMetrics {
+  padTop: number;
+  rowHeight: number;
+  headHeight: number;
+  headActionHeight: number;
+  measuredRow: boolean;
+  measuredHead: boolean;
+  measuredHeadAction: boolean;
+}
+
+interface RailController {
+  rail: HTMLElement;
+  pill: HTMLDivElement;
+  track: HTMLDivElement;
+  emptyEl: HTMLParagraphElement | null;
+  entries: RailEntry[];
+  offsets: Float64Array;
+  totalHeight: number;
+  activeIdx: number;
+  virtualized: boolean;
+  startIdx: number;
+  endIdx: number;
+  scrollTop: number;
+  viewportHeight: number;
+  metrics: RailMetrics;
+  mountedRows: Map<number, RowHandle>;
+  rowPool: RowHandle[];
+  groupsByTier: Map<RiskTier, GroupHandle>;
+  ctx: RenderContext | null;
+  opts: TriageSidebarOpts | null;
+  lastActiveCid: number | null;
+  lastTape: RenderContext['tape'] | null;
+  lastPendingOnly: boolean | null;
+  scrollRaf: number;
+  measureRaf: number;
+}
+
+const VIRTUAL_THRESHOLD = 48;
+const OVERSCAN_ROWS = 8;
+const ROW_GAP = 2;
+
+const railControllers = new WeakMap<HTMLElement, RailController>();
+
+function createRowHandle(): RowHandle {
+  const dot = h('span', 'risk-dot');
+  const title = h('span', 'index-title');
+  const para = h('span', 'index-para');
+  const snippet = h('span', 'index-snippet');
+  const el = Object.assign(
+    h('button', 'index-row', dot, title, para, snippet),
+    { type: 'button', tabIndex: 0 },
+  );
+  return {
+    el, dot, title, para, snippet,
+    cid: -1, tier: '', resolved: null, active: null,
+    titleText: '', paraText: '', snippetText: '',
+  };
+}
+
+function patchRowHandle(handle: RowHandle, c: Change, tier: RiskTier, ctx: RenderContext): void {
+  const dec = ctx.decisions[c.id];
+  const settled = isFullySettled(dec);
+  const active = ctx.activeCid === c.id;
+
+  if (handle.cid !== c.id) {
+    handle.cid = c.id;
+    handle.el.dataset.cid = String(c.id);
+  }
+  if (handle.tier !== tier) {
+    handle.tier = tier;
+    handle.dot.dataset.tier = tier;
+  }
+  if (handle.resolved !== settled) {
+    handle.resolved = settled;
+    const s = String(settled);
+    handle.el.dataset.resolved = s;
+    handle.dot.dataset.resolved = s;
+  }
+  if (handle.active !== active) {
+    handle.active = active;
+    handle.el.classList.toggle('is-active', active);
+    handle.el.setAttribute('aria-current', active ? 'true' : 'false');
+  }
+
+  const copy = getRowCopy(c, ctx);
+  if (handle.titleText !== copy.title) {
+    handle.titleText = copy.title;
+    handle.title.textContent = copy.title;
+  }
+  if (handle.snippetText !== copy.snippet) {
+    handle.snippetText = copy.snippet;
+    handle.snippet.textContent = copy.snippet;
+  }
+
+  const stKey = !ctx.readOnly && settled ? STATE_KEY[decisionTag(dec)] : undefined;
+  const rightLabel = stKey
+    ? tr(ctx.locale, stKey)
+    : tr(ctx.locale, 'paraRef', (c.orig.paragraph ?? c.rev.paragraph ?? 0) + 1);
+  if (handle.paraText !== rightLabel) {
+    handle.paraText = rightLabel;
+    handle.para.textContent = rightLabel;
+  }
+}
+
+function getOrPatchGroupHandle(
+  ctrl: RailController,
+  entry: Extract<RailEntry, { kind: 'group' }>,
+): GroupHandle {
+  let handle = ctrl.groupsByTier.get(entry.tier);
+  if (!handle) {
+    const labelText = document.createTextNode(entry.label);
+    const countEl = h('span', 'sidebar-group-count', String(entry.count));
+    const el = h('div', 'sidebar-group-head', h('span', 'sidebar-group-label', labelText, countEl));
+    handle = {
+      el, labelText, countEl, actionBtn: null, actionKind: null,
+      labelStr: entry.label, countStr: String(entry.count), actionStr: '',
+    };
+    ctrl.groupsByTier.set(entry.tier, handle);
+  }
+  if (handle.labelStr !== entry.label) {
+    handle.labelStr = entry.label;
+    handle.labelText.data = entry.label;
+  }
+  const countStr = String(entry.count);
+  if (handle.countStr !== countStr) {
+    handle.countStr = countStr;
+    handle.countEl.textContent = countStr;
+  }
+  if (entry.actionKind) {
+    if (!handle.actionBtn) {
+      const b = Object.assign(h('button', 'sidebar-group-action'), { type: 'button', tabIndex: 0 });
+      handle.actionBtn = b;
+      handle.el.append(b);
+    }
+    if (handle.actionKind !== entry.actionKind) {
+      handle.actionKind = entry.actionKind;
+      handle.actionBtn.dataset.batchAction = entry.actionKind;
+    }
+    if (handle.actionStr !== entry.actionLabel) {
+      handle.actionStr = entry.actionLabel;
+      handle.actionBtn.textContent = entry.actionLabel;
+    }
+  } else if (handle.actionBtn) {
+    handle.actionBtn.remove();
+    handle.actionBtn = null;
+    handle.actionKind = null;
+    handle.actionStr = '';
+  }
+  return handle;
+}
+
+function entryHeight(e: RailEntry, m: RailMetrics): number {
+  if (e.kind === 'row') return m.rowHeight;
+  return e.actionKind ? m.headActionHeight : m.headHeight;
+}
+
+function computeLayout(ctrl: RailController): void {
+  const { entries, metrics } = ctrl;
+  const n = entries.length;
+  if (ctrl.offsets.length < n) {
+    ctrl.offsets = new Float64Array(Math.max(n, 64));
+  }
+  let y = 0;
+  for (let i = 0; i < n; i += 1) {
+    ctrl.offsets[i] = y;
+    y += entryHeight(entries[i], metrics);
+    if (i + 1 < n) y += ROW_GAP;
+  }
+  ctrl.totalHeight = y;
+}
+
+function findFirstVisibleIndex(ctrl: RailController, targetY: number): number {
+  const n = ctrl.entries.length;
+  let lo = 0;
+  let hi = n;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    const bottom = ctrl.offsets[mid] + entryHeight(ctrl.entries[mid], ctrl.metrics);
+    if (bottom < targetY) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function updatePillFromModel(ctrl: RailController): void {
+  const { pill, activeIdx, entries, offsets, metrics, startIdx } = ctrl;
+  if (activeIdx < 0 || activeIdx >= entries.length) {
+    pill.dataset.visible = 'false';
+    return;
+  }
+  if (!ctrl.virtualized) {
+    const activeEntry = entries[activeIdx];
+    const row = activeEntry.kind === 'row' ? ctrl.mountedRows.get(activeEntry.change.id)?.el : null;
+    if (row && row.offsetHeight > 0) {
+      pill.style.transform = `translate3d(0, ${row.offsetTop}px, 0)`;
+      pill.style.height = `${row.offsetHeight}px`;
+      pill.dataset.visible = 'true';
+      return;
+    }
+  }
+  // Exact pixel offset relative to #margin-rail without forcing synchronous reflow.
+  const basePad = ctrl.virtualized ? Math.round(offsets[startIdx] ?? 0) : 0;
+  const relOffset = ctrl.virtualized ? (offsets[activeIdx] - (offsets[startIdx] ?? 0)) : offsets[activeIdx];
+  const top = metrics.padTop + basePad + relOffset;
+  pill.style.transform = `translate3d(0, ${Math.round(top)}px, 0)`;
+  pill.style.height = `${Math.round(metrics.rowHeight)}px`;
+  pill.dataset.visible = 'true';
+}
+
+function scheduleMeasureAndAlign(ctrl: RailController): void {
+  if (ctrl.measureRaf) return;
+  ctrl.measureRaf = window.requestAnimationFrame(() => {
+    ctrl.measureRaf = 0;
+    if (!ctrl.rail.isConnected || !ctrl.track.isConnected) return;
+    const { rail, metrics } = ctrl;
+    const ch = rail.clientHeight;
+    if (ch === 0) return;
+    ctrl.viewportHeight = ch;
+
+    let metricsChanged = false;
+    const padTop = parseFloat(getComputedStyle(rail).paddingTop);
+    if (Number.isFinite(padTop) && Math.abs(padTop - metrics.padTop) > 0.25) {
+      metrics.padTop = padTop;
+      metricsChanged = true;
+    }
+
+    if (!metrics.measuredRow) {
+      const anyRow = ctrl.mountedRows.values().next().value;
+      if (anyRow) {
+        const rh = anyRow.el.getBoundingClientRect().height;
+        if (rh > 10) {
+          metrics.measuredRow = true;
+          if (Math.abs(rh - metrics.rowHeight) > 0.05) {
+            metrics.rowHeight = rh;
+            metricsChanged = true;
+          }
+        }
+      }
+    }
+
+    for (const gh of ctrl.groupsByTier.values()) {
+      if (!gh.el.isConnected) continue;
+      const hh = gh.el.getBoundingClientRect().height;
+      if (hh <= 10) continue;
+      if (gh.actionBtn) {
+        if (!metrics.measuredHeadAction || Math.abs(hh - metrics.headActionHeight) > 0.05) {
+          metrics.measuredHeadAction = true;
+          if (Math.abs(hh - metrics.headActionHeight) > 0.05) {
+            metrics.headActionHeight = hh;
+            metricsChanged = true;
+          }
+        }
+      } else if (!metrics.measuredHead || Math.abs(hh - metrics.headHeight) > 0.05) {
+        metrics.measuredHead = true;
+        if (Math.abs(hh - metrics.headHeight) > 0.05) {
+          metrics.headHeight = hh;
+          metricsChanged = true;
+        }
+      }
+    }
+
+    if (metricsChanged && ctrl.entries.length > 0) {
+      computeLayout(ctrl);
+      if (ctrl.virtualized) {
+        ctrl.track.style.height = `${Math.ceil(ctrl.totalHeight)}px`;
+        ctrl.track.style.paddingTop = `${Math.round(ctrl.offsets[ctrl.startIdx] ?? 0)}px`;
+      }
+    }
+
+    // Snap pill to exact live DOM geometry if active row is mounted and visible.
+    if (ctrl.activeIdx >= 0 && ctrl.activeIdx < ctrl.entries.length) {
+      const activeEntry = ctrl.entries[ctrl.activeIdx];
+      const activeRow = activeEntry.kind === 'row' ? ctrl.mountedRows.get(activeEntry.change.id)?.el : null;
+      if (activeRow && activeRow.offsetHeight > 0) {
+        ctrl.pill.style.transform = `translate3d(0, ${activeRow.offsetTop}px, 0)`;
+        ctrl.pill.style.height = `${activeRow.offsetHeight}px`;
+        ctrl.pill.dataset.visible = 'true';
+        return;
+      }
+    }
+    updatePillFromModel(ctrl);
+  });
+}
+
+function clearTrackNodes(ctrl: RailController): void {
+  for (const rh of ctrl.mountedRows.values()) {
+    rh.el.remove();
+    ctrl.rowPool.push(rh);
+  }
+  ctrl.mountedRows.clear();
+  for (const gh of ctrl.groupsByTier.values()) {
+    if (gh.el.parentElement === ctrl.track) gh.el.remove();
+  }
+  if (ctrl.emptyEl && ctrl.emptyEl.parentElement === ctrl.track) {
+    ctrl.emptyEl.remove();
+  }
+}
+
+function reconcileWindow(ctrl: RailController, forcePatch: boolean): void {
+  const { entries, track, ctx } = ctrl;
+  if (!ctx || entries.length === 0) return;
+
+  if (ctrl.emptyEl && ctrl.emptyEl.parentElement === track) {
+    ctrl.emptyEl.remove();
+  }
+
+  let startIdx = 0;
+  let endIdx = entries.length;
+  if (ctrl.virtualized) {
+    const viewH = ctrl.viewportHeight > 0 ? ctrl.viewportHeight : (ctrl.rail.clientHeight || 800);
+    if (ctrl.viewportHeight === 0 && viewH > 0) ctrl.viewportHeight = viewH;
+    const overscanPx = OVERSCAN_ROWS * (ctrl.metrics.rowHeight + ROW_GAP);
+    const topBound = Math.max(0, ctrl.scrollTop - ctrl.metrics.padTop - overscanPx);
+    const botBound = Math.max(0, ctrl.scrollTop - ctrl.metrics.padTop + viewH + overscanPx);
+    startIdx = findFirstVisibleIndex(ctrl, topBound);
+    endIdx = Math.min(entries.length, findFirstVisibleIndex(ctrl, botBound) + 1);
+    if (endIdx <= startIdx) endIdx = Math.min(entries.length, startIdx + 1);
+  }
+
+  if (!forcePatch && startIdx === ctrl.startIdx && endIdx === ctrl.endIdx) {
+    return;
+  }
+  ctrl.startIdx = startIdx;
+  ctrl.endIdx = endIdx;
+
+  if (ctrl.virtualized) {
+    track.style.height = `${Math.ceil(ctrl.totalHeight)}px`;
+    track.style.paddingTop = `${Math.round(ctrl.offsets[startIdx] ?? 0)}px`;
+  } else {
+    if (track.style.height) track.style.height = '';
+    if (track.style.paddingTop) track.style.paddingTop = '';
+  }
+
+  // Collect keys needed in this window so we recycle departing rows BEFORE acquiring new ones.
+  const keepCids = new Set<number>();
+  const keepTiers = new Set<RiskTier>();
+  for (let i = startIdx; i < endIdx; i += 1) {
+    const e = entries[i];
+    if (e.kind === 'row') keepCids.add(e.change.id);
+    else keepTiers.add(e.tier);
+  }
+
+  for (const [cid, rh] of ctrl.mountedRows) {
+    if (!keepCids.has(cid)) {
+      rh.el.remove();
+      ctrl.mountedRows.delete(cid);
+      ctrl.rowPool.push(rh);
+    }
+  }
+  for (const [tier, gh] of ctrl.groupsByTier) {
+    if (!keepTiers.has(tier) && gh.el.parentElement === track) {
+      gh.el.remove();
+    }
+  }
+
+  const desired: HTMLElement[] = new Array(endIdx - startIdx);
+  for (let i = startIdx; i < endIdx; i += 1) {
+    const e = entries[i];
+    if (e.kind === 'group') {
+      desired[i - startIdx] = getOrPatchGroupHandle(ctrl, e).el;
+    } else {
+      let rh = ctrl.mountedRows.get(e.change.id);
+      if (!rh) {
+        rh = ctrl.rowPool.pop() ?? createRowHandle();
+        ctrl.mountedRows.set(e.change.id, rh);
+      }
+      patchRowHandle(rh, e.change, e.tier, ctx);
+      desired[i - startIdx] = rh.el;
+    }
+  }
+
+  // Minimal in-place DOM child reconciliation (preserves untouched sibling nodes!).
+  for (let i = 0; i < desired.length; i += 1) {
+    const want = desired[i];
+    const cur = track.children[i];
+    if (cur !== want) {
+      track.insertBefore(want, cur ?? null);
+    }
+  }
+  while (track.children.length > desired.length) {
+    track.lastElementChild?.remove();
+  }
+}
+
+function getRailController(rail: HTMLElement): RailController {
+  let ctrl = railControllers.get(rail);
+  if (!ctrl) {
+    const pill = h('div', 'sidebar-glide-pill');
+    pill.setAttribute('aria-hidden', 'true');
+    const track = h('div', 'rail-virtual-track');
+    ctrl = {
+      rail,
+      pill,
+      track,
+      emptyEl: null,
+      entries: [],
+      offsets: new Float64Array(64),
+      totalHeight: 0,
+      activeIdx: -1,
+      virtualized: false,
+      startIdx: -1,
+      endIdx: -1,
+      scrollTop: 0,
+      viewportHeight: 0,
+      metrics: {
+        padTop: 12,
+        rowHeight: 50,
+        headHeight: 37.25,
+        headActionHeight: 40,
+        measuredRow: false,
+        measuredHead: false,
+        measuredHeadAction: false,
+      },
+      mountedRows: new Map(),
+      rowPool: [],
+      groupsByTier: new Map(),
+      ctx: null,
+      opts: null,
+      lastActiveCid: null,
+      lastTape: null,
+      lastPendingOnly: null,
+      scrollRaf: 0,
+      measureRaf: 0,
+    };
+    railControllers.set(rail, ctrl);
+
+    const c = ctrl;
+    rail.addEventListener('click', (e) => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target || !c.opts) return;
+      const actionBtn = target.closest<HTMLButtonElement>('.sidebar-group-action');
+      if (actionBtn) {
+        e.stopPropagation();
+        if (actionBtn.dataset.batchAction === 'slop') c.opts.onBatchRevertSlop();
+        else if (actionBtn.dataset.batchAction === 'reverted') c.opts.onBatchRevertReverted();
+        return;
+      }
+      const row = target.closest<HTMLElement>('.index-row');
+      if (row && row.dataset.cid !== undefined) {
+        c.opts.onSelectItem(Number(row.dataset.cid));
+      }
+    });
+
+    rail.addEventListener('scroll', () => {
+      if (!c.virtualized || c.entries.length === 0) return;
+      if (c.scrollRaf) return;
+      c.scrollRaf = window.requestAnimationFrame(() => {
+        c.scrollRaf = 0;
+        c.scrollTop = rail.scrollTop;
+        reconcileWindow(c, false);
+      });
+    }, { passive: true });
+
+    if (typeof ResizeObserver !== 'undefined') {
+      new ResizeObserver(() => {
+        const ch = rail.clientHeight;
+        if (ch === 0) return;
+        const heightChanged = Math.abs(ch - c.viewportHeight) > 1;
+        c.viewportHeight = ch;
+        c.metrics.measuredRow = false;
+        c.metrics.measuredHead = false;
+        c.metrics.measuredHeadAction = false;
+        if (heightChanged && c.virtualized && c.entries.length > 0) {
+          reconcileWindow(c, false);
+        }
+        if (c.entries.length > 0) scheduleMeasureAndAlign(c);
+      }).observe(rail);
+    }
+  }
+
+  // Re-attach shell if skeleton or external code replaced #margin-rail children.
+  if (ctrl.pill.parentElement !== rail || ctrl.track.parentElement !== rail) {
+    clearTrackNodes(ctrl);
+    ctrl.startIdx = -1;
+    ctrl.endIdx = -1;
+    rail.replaceChildren(ctrl.pill, ctrl.track);
+  }
+  return ctrl;
+}
+
+export function syncSidebarGlidePill(rail: HTMLElement): void {
+  const ctrl = railControllers.get(rail);
+  if (!ctrl || ctrl.entries.length === 0) return;
+  scheduleMeasureAndAlign(ctrl);
+}
+
 export function renderTriageSidebar(
   els: { rail: HTMLElement; scopeBtn: HTMLButtonElement },
   ctx: RenderContext,
   _cb: ProofsheetCallbacks,
   opts: TriageSidebarOpts,
 ): void {
-  const t = (k: TextKey, ...a: (string | number)[]): string => tr(ctx.locale, k, ...a);
-  const allItems = visibleChanges(ctx.tape, ctx.filters);
+  const ctrl = getRailController(els.rail);
+  ctrl.ctx = ctx;
+  ctrl.opts = opts;
 
-  if (allItems.length === 0) {
+  const t = (k: TextKey, ...a: (string | number)[]): string => tr(ctx.locale, k, ...a);
+
+  // Single-pass tier bucketing & counts (zero intermediate array churn across 1,000+ changes).
+  const byTier: Record<RiskTier, Change[]> = {
+    SemanticRisk: [],
+    VoiceSlop: [],
+    SurfaceCopyedit: [],
+  };
+  const openByTier: Record<RiskTier, number> = {
+    SemanticRisk: 0,
+    VoiceSlop: 0,
+    SurfaceCopyedit: 0,
+  };
+  let totalVisible = 0;
+  let resolvedCount = 0;
+  let revertedOpen = 0;
+
+  for (const c of ctx.tape.changes) {
+    const tier = c.signals.tier;
+    if (!ctx.filters[tier]) continue;
+    totalVisible += 1;
+    const dec = ctx.decisions[c.id];
+    const settled = isFullySettled(dec);
+    if (settled) resolvedCount += 1;
+    const isOpen = pendingParts(dec, c) > 0;
+    if (isOpen) {
+      openByTier[tier] += 1;
+      if (tier === 'SemanticRisk' && c.signals.reverted_before) revertedOpen += 1;
+    }
+    if (!opts.pendingOnly || !settled || c.id === ctx.activeCid) {
+      byTier[tier].push(c);
+    }
+  }
+
+  if (totalVisible === 0) {
     const emptyKey: TextKey = ctx.cumulMode === 'final' ? 'cumulEmptyFinal' : ctx.cumulMode === 'raw' ? 'cumulEmptyRaw' : 'emptyMargin';
-    els.rail.replaceChildren(h('p', 'empty-state', t(emptyKey)));
+    clearTrackNodes(ctrl);
+    ctrl.entries = [];
+    ctrl.activeIdx = -1;
+    ctrl.virtualized = false;
+    ctrl.startIdx = -1;
+    ctrl.endIdx = -1;
+    ctrl.track.style.height = '';
+    ctrl.track.style.paddingTop = '';
+    ctrl.pill.dataset.visible = 'false';
+    const empty = ctrl.emptyEl ?? (ctrl.emptyEl = h('p', 'empty-state'));
+    empty.textContent = t(emptyKey);
+    ctrl.track.append(empty);
     els.scopeBtn.hidden = true;
+    ctrl.lastActiveCid = ctx.activeCid;
+    ctrl.lastTape = ctx.tape;
+    ctrl.lastPendingOnly = opts.pendingOnly;
     return;
   }
 
-  let resolvedCount = 0;
-  for (const c of allItems) {
-    if (isFullySettled(ctx.decisions[c.id])) resolvedCount += 1;
-  }
-
-  const prevPill = els.rail.querySelector<HTMLElement>(':scope > .sidebar-glide-pill');
-  const frag = document.createDocumentFragment();
-  if (prevPill) frag.append(prevPill);
-
-  let activeRowEl: HTMLButtonElement | null = null;
-  let renderedCount = 0;
+  const entries: RailEntry[] = [];
+  let activeIdx = -1;
+  let rowCount = 0;
 
   for (const { tier, labelKey } of TIER_ORDER) {
     if (!ctx.filters[tier]) continue;
-    const tierItems = allItems.filter((c) => c.signals.tier === tier);
-    const openCount = tierItems.filter((c) => pendingParts(ctx.decisions[c.id], c) > 0).length;
-    const shownItems = opts.pendingOnly
-      ? (openCount === 0 ? [] : tierItems.filter((c) => !isFullySettled(ctx.decisions[c.id]) || c.id === ctx.activeCid))
-      : tierItems;
+    const openCount = openByTier[tier];
+    const shownItems = opts.pendingOnly && openCount === 0 ? [] : byTier[tier];
     if (shownItems.length === 0) continue;
-    const groupCount = opts.pendingOnly ? openCount : shownItems.length;
-    const groupHead = h('div', 'sidebar-group-head',
-      h('span', 'sidebar-group-label', t(labelKey), h('span', 'sidebar-group-count', String(groupCount))));
 
+    let actionKind: 'slop' | 'reverted' | null = null;
+    let actionLabel = '';
     if (!ctx.readOnly && tier === 'VoiceSlop' && openCount > 0) {
-      groupHead.append(btn('sidebar-group-action', t('batchRevertAll'), (e) => {
-        e.stopPropagation();
-        opts.onBatchRevertSlop();
-      }));
-    } else if (!ctx.readOnly && tier === 'SemanticRisk') {
-      const revertedOpen = tierItems.filter((c) => c.signals.reverted_before && pendingParts(ctx.decisions[c.id], c) > 0).length;
-      if (revertedOpen > 0) {
-        groupHead.append(btn('sidebar-group-action', t('railBatchReverted', revertedOpen), (e) => {
-          e.stopPropagation();
-          opts.onBatchRevertReverted();
-        }));
-      }
+      actionKind = 'slop';
+      actionLabel = t('batchRevertAll');
+    } else if (!ctx.readOnly && tier === 'SemanticRisk' && revertedOpen > 0) {
+      actionKind = 'reverted';
+      actionLabel = t('railBatchReverted', revertedOpen);
     }
-    frag.append(groupHead);
+
+    entries.push({
+      kind: 'group',
+      tier,
+      label: t(labelKey),
+      count: opts.pendingOnly ? openCount : shownItems.length,
+      actionKind,
+      actionLabel,
+    });
 
     for (const c of shownItems) {
-      const dec = ctx.decisions[c.id];
-      const settled = isFullySettled(dec);
-      const active = ctx.activeCid === c.id;
-      const paraIdx = c.orig.paragraph ?? c.rev.paragraph ?? 0;
-      const dot = h('span', 'risk-dot');
-      dot.dataset.tier = tier;
-      dot.dataset.resolved = String(settled);
-
-      const stKey = !ctx.readOnly && settled ? STATE_KEY[decisionTag(dec)] : undefined;
-      const rightLabel = stKey ? t(stKey) : t('paraRef', paraIdx + 1);
-      const row = Object.assign(
-        h('button', active ? 'index-row is-active' : 'index-row',
-          dot,
-          h('span', 'index-title', displayKindLabel(c, ctx.locale)),
-          h('span', 'index-para', rightLabel),
-          h('span', 'index-snippet', summarizeDeltas(c, ctx))),
-        { type: 'button', tabIndex: 0 },
-      );
-      row.dataset.cid = String(c.id);
-      row.dataset.resolved = String(settled);
-      row.setAttribute('aria-current', active ? 'true' : 'false');
-      row.addEventListener('click', () => opts.onSelectItem(c.id));
-      frag.append(row);
-      if (active) activeRowEl = row;
-      renderedCount += 1;
+      if (c.id === ctx.activeCid) activeIdx = entries.length;
+      entries.push({ kind: 'row', change: c, tier });
+      rowCount += 1;
     }
   }
 
-  if (renderedCount === 0) {
-    frag.append(h('p', 'empty-state', t('deckDone')));
+  if (rowCount === 0) {
+    clearTrackNodes(ctrl);
+    ctrl.entries = [];
+    ctrl.activeIdx = -1;
+    ctrl.virtualized = false;
+    ctrl.startIdx = -1;
+    ctrl.endIdx = -1;
+    ctrl.track.style.height = '';
+    ctrl.track.style.paddingTop = '';
+    ctrl.pill.dataset.visible = 'false';
+    const empty = ctrl.emptyEl ?? (ctrl.emptyEl = h('p', 'empty-state'));
+    empty.textContent = t('deckDone');
+    ctrl.track.append(empty);
+  } else {
+    const navChanged = ctrl.lastActiveCid !== ctx.activeCid
+      || ctrl.lastTape !== ctx.tape
+      || ctrl.lastPendingOnly !== opts.pendingOnly;
+    const tapeChanged = ctrl.lastTape !== ctx.tape;
+
+    ctrl.entries = entries;
+    ctrl.activeIdx = activeIdx;
+    ctrl.virtualized = entries.length > VIRTUAL_THRESHOLD;
+    computeLayout(ctrl);
+
+    if (tapeChanged) {
+      ctrl.scrollTop = 0;
+      els.rail.scrollTop = 0;
+      ctrl.metrics.measuredRow = false;
+      ctrl.metrics.measuredHead = false;
+      ctrl.metrics.measuredHeadAction = false;
+    }
+
+    // Ensure virtual track height is set BEFORE adjusting scrollTop so programmatic scroll clamps accurately.
+    if (ctrl.virtualized) {
+      ctrl.track.style.height = `${Math.ceil(ctrl.totalHeight)}px`;
+    } else if (ctrl.track.style.height) {
+      ctrl.track.style.height = '';
+    }
+
+    const viewH = ctrl.viewportHeight > 0 ? ctrl.viewportHeight : (els.rail.clientHeight || 760);
+    if (ctrl.viewportHeight === 0 && viewH > 0) ctrl.viewportHeight = viewH;
+    const maxScroll = Math.max(0, Math.ceil(ctrl.totalHeight + ctrl.metrics.padTop + 16 - viewH));
+    if (ctrl.scrollTop > maxScroll) {
+      ctrl.scrollTop = maxScroll;
+      els.rail.scrollTop = maxScroll;
+    }
+
+    if (navChanged && activeIdx >= 0) {
+      const itemTop = ctrl.metrics.padTop + ctrl.offsets[activeIdx];
+      const itemBottom = itemTop + ctrl.metrics.rowHeight;
+      const curScroll = ctrl.scrollTop;
+      if (itemTop < curScroll + 8) {
+        const nextScroll = Math.max(0, Math.round(itemTop - 8));
+        els.rail.scrollTop = nextScroll;
+        ctrl.scrollTop = nextScroll;
+      } else if (itemBottom > curScroll + viewH - 8) {
+        const nextScroll = Math.max(0, Math.round(itemBottom - viewH + 8));
+        els.rail.scrollTop = nextScroll;
+        ctrl.scrollTop = nextScroll;
+      }
+    }
+
+    reconcileWindow(ctrl, true);
+    updatePillFromModel(ctrl);
+
+    const needsHeadMeasure = !ctrl.metrics.measuredHead
+      || (!ctrl.metrics.measuredHeadAction && [...ctrl.groupsByTier.values()].some((g) => g.el.isConnected && Boolean(g.actionBtn)));
+    if (!ctrl.metrics.measuredRow || needsHeadMeasure || !ctrl.virtualized || tapeChanged) {
+      scheduleMeasureAndAlign(ctrl);
+    }
   }
 
-  els.rail.replaceChildren(frag);
-  scrollRowIfNeeded(activeRowEl, els.rail);
-  syncGlidePill(els.rail, activeRowEl);
-  requestAnimationFrame(() => syncGlidePill(els.rail, activeRowEl));
+  ctrl.lastActiveCid = ctx.activeCid;
+  ctrl.lastTape = ctx.tape;
+  ctrl.lastPendingOnly = opts.pendingOnly;
 
   if (ctx.readOnly || resolvedCount === 0) {
-    els.scopeBtn.hidden = true;
+    if (!els.scopeBtn.hidden) els.scopeBtn.hidden = true;
   } else {
-    els.scopeBtn.hidden = false;
-    els.scopeBtn.textContent = opts.pendingOnly
+    if (els.scopeBtn.hidden) els.scopeBtn.hidden = false;
+    const nextLabel = opts.pendingOnly
       ? `${t('resolvedFoldLabel', resolvedCount)} ›`
       : t('onlyPendingToggle');
+    if (els.scopeBtn.textContent !== nextLabel) els.scopeBtn.textContent = nextLabel;
     els.scopeBtn.onclick = () => opts.onTogglePendingOnly(!opts.pendingOnly);
   }
 }
@@ -280,17 +884,22 @@ export function renderCompletionCard(
     ? t('allReviewedSubWording', adopted, kept, wordingKept)
     : t('allReviewedSub', adopted, kept);
   const dlLabel = opts.meta.origDocxBytes ? t('dlFinalDocx') : t('dlFinalMd');
-  const dlBtn = btn('btn btn-primary completion-dl-btn', dlLabel, opts.onDownloadFinal);
+  const dlBtn = Object.assign(h('button', 'btn btn-primary completion-dl-btn', dlLabel), { type: 'button', tabIndex: 0 });
+  dlBtn.addEventListener('click', opts.onDownloadFinal);
   dlBtn.disabled = opts.tabConflict;
 
-  const nextBtn = !opts.meta.isBuiltInSample
-    ? btn('btn btn-subtle completion-next-btn',
-      t(opts.hasDeliveryUnchanged ? 'fromDelivery' : 'railNextBtn', opts.roundNum + 1),
-      opts.onNextRound)
-    : null;
-  if (nextBtn) nextBtn.disabled = opts.tabConflict;
+  let nextBtn: HTMLButtonElement | null = null;
+  if (!opts.meta.isBuiltInSample) {
+    nextBtn = Object.assign(
+      h('button', 'btn btn-subtle completion-next-btn', t(opts.hasDeliveryUnchanged ? 'fromDelivery' : 'railNextBtn', opts.roundNum + 1)),
+      { type: 'button', tabIndex: 0 },
+    );
+    nextBtn.addEventListener('click', opts.onNextRound);
+    nextBtn.disabled = opts.tabConflict;
+  }
 
-  const moreBtn = btn('verdict-link completion-more-btn', t('moreExportsShort'), opts.onMoreExports);
+  const moreBtn = Object.assign(h('button', 'verdict-link completion-more-btn', t('moreExportsShort')), { type: 'button', tabIndex: 0 });
+  moreBtn.addEventListener('click', opts.onMoreExports);
 
   el.replaceChildren(
     h('div', 'completion-head', checkSvg, h('h3', 'completion-title', t('allReviewedTitle', totalReviewed))),
@@ -307,19 +916,43 @@ export function syncMobileNavSheet(
   els: { sheet: HTMLElement; label: HTMLElement; pos: HTMLElement; prevBtn: HTMLButtonElement; nextBtn: HTMLButtonElement },
   ctx: RenderContext,
 ): void {
-  const items = visibleChanges(ctx.tape, ctx.filters);
-  if (items.length === 0 || ctx.readOnly) {
-    els.sheet.hidden = true;
+  if (ctx.readOnly) {
+    if (!els.sheet.hidden) els.sheet.hidden = true;
     return;
   }
-  const openItems = items.filter((c) => !isFullySettled(ctx.decisions[c.id]));
+  let totalVisible = 0;
+  let openCount = 0;
+  let activeIdxInAll = -1;
+  let activeIdxInOpen = -1;
+  let firstVisible: Change | undefined;
+  let firstOpen: Change | undefined;
   const active = ctx.activeCid !== null ? ctx.tape.changes[ctx.activeCid] : undefined;
-  const pool = openItems.length > 0 ? openItems : items;
-  const idx = active ? Math.max(0, pool.findIndex((c) => c.id === active.id)) : 0;
-  const shown = active ?? pool[0];
-  els.sheet.hidden = false;
-  els.label.textContent = displayKindLabel(shown, ctx.locale);
-  els.pos.textContent = `${idx + 1} / ${pool.length}`;
-  els.prevBtn.disabled = items.length <= 1;
-  els.nextBtn.disabled = items.length <= 1;
+
+  for (const c of ctx.tape.changes) {
+    if (!ctx.filters[c.signals.tier]) continue;
+    if (!firstVisible) firstVisible = c;
+    if (active && c.id === active.id) activeIdxInAll = totalVisible;
+    totalVisible += 1;
+    if (!isFullySettled(ctx.decisions[c.id])) {
+      if (!firstOpen) firstOpen = c;
+      if (active && c.id === active.id) activeIdxInOpen = openCount;
+      openCount += 1;
+    }
+  }
+
+  if (totalVisible === 0) {
+    if (!els.sheet.hidden) els.sheet.hidden = true;
+    return;
+  }
+  const poolLen = openCount > 0 ? openCount : totalVisible;
+  const idx = openCount > 0 ? Math.max(0, activeIdxInOpen) : Math.max(0, activeIdxInAll);
+  const shown = active ?? firstOpen ?? firstVisible!;
+  if (els.sheet.hidden) els.sheet.hidden = false;
+  const label = getRowCopy(shown, ctx).title;
+  const pos = `${idx + 1} / ${poolLen}`;
+  if (els.label.textContent !== label) els.label.textContent = label;
+  if (els.pos.textContent !== pos) els.pos.textContent = pos;
+  const disabled = totalVisible <= 1;
+  if (els.prevBtn.disabled !== disabled) els.prevBtn.disabled = disabled;
+  if (els.nextBtn.disabled !== disabled) els.nextBtn.disabled = disabled;
 }
