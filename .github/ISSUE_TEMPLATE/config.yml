@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security & Privacy Vulnerability (Private Report)
+    url: https://github.com/timnie/verdict-margin/security/advisories/new
+    about: Report manuscript leakage, SafeDefault bypass, or XSS/OOXML security issues privately — never attach real manuscripts to public issues.
+  - name: Live Demo & Standalone Offline HTML
+    url: https://timnie.github.io/verdict-margin/
+    about: Test whether an issue reproduces on the latest deployed build before opening a report.

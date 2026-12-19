@@ -1,0 +1,37 @@
+name: Feature Request
+description: Propose a workflow improvement, structural semantic capability, or OOXML enhancement
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Verdict Margin follows a **zero-backend, local-first (`$0` infra)** architecture and prefers structural invariants over regex/lexicon piling (see [AGENTS.md](https://github.com/timnie/verdict-margin/blob/main/AGENTS.md) and [docs/SPEC.md](https://github.com/timnie/verdict-margin/blob/main/docs/SPEC.md)).
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Editorial Problem / Friction
+      description: Describe the manuscript-review failure mode or workflow bottleneck you are trying to solve
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Structural Solution
+      description: How should Verdict Margin handle this while preserving SafeDefault non-leakage and local-first execution?
+    validations:
+      required: true
+
+  - type: textarea
+    id: example
+    attributes:
+      label: Synthetic Example (Optional)
+      description: Provide short synthetic original and AI-revised sentences illustrating the case (never paste confidential manuscripts)
+      render: text
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered (Optional)
+      description: Any trade-offs or simpler approaches you considered

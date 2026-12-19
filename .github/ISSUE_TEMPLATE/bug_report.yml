@@ -1,0 +1,67 @@
+name: Bug Report
+description: Report a defect in semantic detection, Word (.docx) export, UI/UX, or offline/PWA behavior
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Privacy Notice:** Never upload real, confidential, or unpublished manuscripts, author comments, or API keys. Please reproduce with a **synthetic `.docx`** or short anonymized sentences only.
+        For security or data-leakage issues, please use [GitHub Private Security Advisories](https://github.com/timnie/verdict-margin/security/advisories/new).
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Area
+      options:
+        - Semantic Risk Detection / False Positive or Miss
+        - Word (.docx) OOXML Export / Formatting / Track Changes
+        - SafeDefault Parity / Partial Adoption / Undo
+        - Web Workbench UI / Performance / Mobile (390px)
+        - Offline HTML / PWA / Multi-Tab Persistence
+        - CLI / MCP / Local Build
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: Version & Environment
+      description: Live site URL, offline HTML build date, or commit SHA + browser/OS version
+      placeholder: "e.g. timnie.github.io/verdict-margin (Chrome 134, macOS 15)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal Reproduction Steps
+      description: Step-by-step instructions to reproduce the issue
+      placeholder: |
+        1. Import synthetic original and revised drafts...
+        2. Click...
+        3. Export clean / tracked `.docx` and open in Word...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected_actual
+    attributes:
+      label: Expected vs. Actual Behavior
+      description: What you expected to happen and what happened instead
+    validations:
+      required: true
+
+  - type: textarea
+    id: sample
+    attributes:
+      label: Synthetic Sample / Console Errors (Optional)
+      description: Short synthetic original/revised sentences (no real manuscripts!) and any browser console errors
+      render: text
+
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacy Confirmation
+      options:
+        - label: I confirm this report contains only synthetic or anonymized material (no confidential manuscripts or API keys).
+          required: true

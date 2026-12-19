@@ -1,5 +1,7 @@
 # Verdict Margin
 
+**中文** | [English](README.en.md)
+
 [![CI](https://github.com/timnie/verdict-margin/actions/workflows/ci.yml/badge.svg)](https://github.com/timnie/verdict-margin/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Rust + WebAssembly](https://img.shields.io/badge/Engine-Rust%20%2B%20WASM-orange.svg)](#架构概览)
@@ -9,12 +11,12 @@
 >
 > 专为论文、研报、政策文件与长文稿件打造的 **零后端、本地运行（Rust + WebAssembly）** 开源审稿工作台。
 
-**In English:** *Verdict Margin* is a zero-backend, local-first editorial audit workbench (Rust + WebAssembly) for reviewing AI edits to `.docx`, `.md`, and `.txt` manuscripts before writing them back to Word. It detects semantic risks (numbers, citations, causality, negation, scope, deletions, AI clichés), supports **sub-sentence partial adoption**, and guarantees **SafeDefault export** — unreviewed edits stay untouched in the exported Word file while every approved change patches OOXML surgically on your own device.
+*Local-first Rust/WASM workbench for auditing AI edits to Word (`.docx`) with sub-sentence partial adoption and SafeDefault export — [read the full English README](README.en.md).*
 
 <p>
-  <a href="https://timnie.github.io/verdict-margin/"><strong>在线试用 / Live Demo</strong></a> ·
-  <a href="https://timnie.github.io/verdict-margin/?demo=partial"><strong>直接体验句内局部采纳 / Partial-Adopt Demo</strong></a> ·
-  <a href="https://timnie.github.io/verdict-margin/verdict-margin-offline.html"><strong>下载单文件离线版 HTML / Offline HTML</strong></a>（保存后断网双击可用）
+  <a href="https://timnie.github.io/verdict-margin/"><strong>在线试用</strong></a> ·
+  <a href="https://timnie.github.io/verdict-margin/?demo=partial"><strong>直接体验句内局部采纳</strong></a> ·
+  <a href="https://timnie.github.io/verdict-margin/verdict-margin-offline.html"><strong>下载单文件离线版 HTML</strong></a>（保存后断网双击可用）
 </p>
 
 <picture>
@@ -150,4 +152,4 @@ node web/tests/e2e.mjs
 
 - **本仓库（`timnie/verdict-margin`）**以 [MIT License](LICENSE) 完整开源，包含 Rust/WASM 引擎、工作台前端、评测集与 GitHub Pages 自动部署。
 - **[`timnie/acceptance-desk-public`](https://github.com/timnie/acceptance-desk-public)** 是历史 v1 只读基线仓（归档对照用），仅用于历史回归与性能基准对照。
-- 欢迎阅读 [贡献指南](CONTRIBUTING.md)、[产品规格与验收门禁](docs/SPEC.md)、[CI 配置](.github/workflows/ci.yml) 与 [安全与隐私说明](SECURITY.md)。
+- 欢迎阅读 [更新日志](CHANGELOG.md)、[贡献指南](CONTRIBUTING.md)、[产品规格与验收门禁](docs/SPEC.md)、[CI 配置](.github/workflows/ci.yml) 与 [安全与隐私说明](SECURITY.md)。

@@ -47,7 +47,15 @@ jobs:
           node fixtures/eval/holdout.mjs --v2
           node fixtures/eval/holdout.mjs --v3
           node fixtures/eval/holdout.mjs --v4
-          node fixtures/eval/holdout.mjs --v5
+          V5_JSON=$(node fixtures/eval/holdout.mjs --v5)
+          printf '%s\n' "$V5_JSON"
+          node -e '
+            const r = JSON.parse(process.argv[1]);
+            if (r.overall.recallPct !== 100 || r.overall.fp !== 0 || r.overall.leaked !== 0 || r.paired.attributedAndQuiet !== r.overall.dangerous || r.repeated.recurringAlerts !== r.repeated.returned) {
+              console.error("holdout --v5 100% gate failed:", { overall: r.overall, paired: r.paired, repeated: r.repeated });
+              process.exit(1);
+            }
+          ' "$V5_JSON"
           node web/tests/versions.mjs
           node fixtures/eval/score_eval.mjs
           node fixtures/eval/real_world_check.mjs
