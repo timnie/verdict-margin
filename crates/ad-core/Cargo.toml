@@ -10,16 +10,18 @@ parallel = ["dep:rayon"]
 
 [dependencies]
 aho-corasick.workspace = true
+crc32fast.workspace = true
+miniz_oxide.workspace = true
 quick-xml.workspace = true
 rayon = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 toml.workspace = true
-zip.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+zip.workspace = true
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

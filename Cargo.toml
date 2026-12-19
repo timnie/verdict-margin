@@ -13,14 +13,16 @@ edition = "2021"
 license = "MIT"
 
 [workspace.dependencies]
-aho-corasick = "1.1"
+aho-corasick = { version = "1.1", default-features = false, features = ["std"] }
+crc32fast = "1.4"
+miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 proptest = "1.6"
 quick-xml = "0.37"
 rayon = "1.10"
 serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-sha2 = "0.10"
-toml = "0.8"
+serde_json = { version = "1.0", default-features = false, features = ["alloc"] }
+sha2 = { version = "0.10", default-features = false }
+toml = { package = "basic-toml", version = "0.1" }
 wasm-bindgen = "0.2"
 zip = { version = "2.2", default-features = false, features = ["deflate"] }
 
@@ -32,8 +34,29 @@ debug = true
 
 [profile.wasm-release]
 inherits = "release"
-opt-level = 3
+opt-level = 2
 lto = true
 codegen-units = 1
 debug = false
 panic = "abort"
+
+[profile.wasm-release.package."*"]
+opt-level = "z"
+
+[profile.wasm-release.package.ad-core]
+opt-level = 2
+
+[profile.wasm-release.package.aho-corasick]
+opt-level = 2
+
+[profile.wasm-release.package.miniz_oxide]
+opt-level = 2
+
+[profile.wasm-release.package.memchr]
+opt-level = 2
+
+[profile.wasm-release.package.quick-xml]
+opt-level = "s"
+
+[profile.wasm-release.package.serde_json]
+opt-level = "s"

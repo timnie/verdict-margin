@@ -1558,6 +1558,8 @@ fn numbering_and_n_to_1_merge_never_mislabel_as_number_changed() {
 
 #[path = "invariants/default_adoption.rs"]
 mod default_adoption;
+#[path = "invariants/ooxml_complex.rs"]
+mod ooxml_complex;
 
 #[test]
 fn subject_and_modality_are_independent() {

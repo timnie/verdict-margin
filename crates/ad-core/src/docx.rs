@@ -7,25 +7,191 @@ use quick_xml::events::Event;
 use quick_xml::Reader;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Display;
-use std::io::{Cursor, Read, Write};
-use zip::write::SimpleFileOptions;
-use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 const MAX_DOCUMENT_XML_BYTES: u64 = 20 * 1024 * 1024;
 const TRACKED_CHANGE_DATE: &str = "2026-01-01T00:00:00Z";
 type Span = (usize, usize);
 
-fn zip_err(e: impl Display) -> CoreError { CoreError::DocxZip(e.to_string()) }
+#[cold]
+#[inline(never)]
+fn zip_err_msg(msg: &str) -> CoreError { CoreError::DocxZip(msg.to_string()) }
+#[cold]
+#[inline(never)]
 fn xml_err(e: impl Display) -> CoreError { CoreError::DocxXml(e.to_string()) }
 
-fn read_document_xml(archive: &mut ZipArchive<Cursor<&[u8]>>) -> Result<Vec<u8>, CoreError> {
-    let mut file = archive.by_name("word/document.xml").map_err(|e| CoreError::DocxZip(format!("missing word/document.xml: {e}")))?;
-    if file.size() > MAX_DOCUMENT_XML_BYTES {
-        return Err(CoreError::DocxTooLarge { size: file.size(), limit: MAX_DOCUMENT_XML_BYTES });
+fn push_u64(out: &mut Vec<u8>, mut n: u64) {
+    let mut buf = [0u8; 20];
+    let mut i = buf.len();
+    loop {
+        i -= 1;
+        buf[i] = b'0' + (n % 10) as u8;
+        n /= 10;
+        if n == 0 { break; }
     }
-    let mut xml = Vec::with_capacity(file.size() as usize);
-    file.read_to_end(&mut xml).map_err(zip_err)?;
-    Ok(xml)
+    out.extend_from_slice(&buf[i..]);
+}
+
+fn read_u16(b: &[u8], off: usize) -> Result<u16, CoreError> {
+    let s = b.get(off..off + 2).ok_or_else(|| zip_err_msg("truncated zip header"))?;
+    Ok(u16::from_le_bytes([s[0], s[1]]))
+}
+
+fn read_u32(b: &[u8], off: usize) -> Result<u32, CoreError> {
+    let s = b.get(off..off + 4).ok_or_else(|| zip_err_msg("truncated zip header"))?;
+    Ok(u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+}
+
+fn read_u64(b: &[u8], off: usize) -> Result<u64, CoreError> {
+    let s = b.get(off..off + 8).ok_or_else(|| zip_err_msg("truncated zip header"))?;
+    Ok(u64::from_le_bytes([s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7]]))
+}
+
+struct ZipEntry<'a> {
+    name: &'a str,
+    flags: u16,
+    method: u16,
+    mod_time: u16,
+    mod_date: u16,
+    crc32: u32,
+    comp_size: u64,
+    uncomp_size: u64,
+    ext_attr: u32,
+    local_offset: u64,
+}
+
+struct DocxZip<'a> {
+    data: &'a [u8],
+    entries: Vec<ZipEntry<'a>>,
+}
+
+impl<'a> DocxZip<'a> {
+    fn open(data: &'a [u8]) -> Result<Self, CoreError> {
+        if data.len() < 22 { return Err(zip_err_msg("invalid zip archive")); }
+        let min_pos = data.len().saturating_sub(22 + 65_535);
+        let eocd = (min_pos..=data.len() - 22)
+            .rev()
+            .find(|&p| &data[p..p + 4] == b"PK\x05\x06" && read_u16(data, p + 20).ok() == Some((data.len() - p - 22) as u16))
+            .ok_or_else(|| zip_err_msg("missing zip end-of-central-directory"))?;
+
+        let mut cd_count = read_u16(data, eocd + 10)? as u64;
+        let mut cd_size = read_u32(data, eocd + 12)? as u64;
+        let mut cd_offset = read_u32(data, eocd + 16)? as u64;
+        if (cd_count == 0xFFFF || cd_size == 0xFFFF_FFFF || cd_offset == 0xFFFF_FFFF)
+            && eocd >= 20
+            && &data[eocd - 20..eocd - 16] == b"PK\x06\x07"
+        {
+            let z64 = usize::try_from(read_u64(data, eocd - 12)?).map_err(|_| zip_err_msg("invalid zip64 offset"))?;
+            if data.get(z64..z64 + 4) != Some(b"PK\x06\x06".as_slice()) || z64 + 56 > data.len() {
+                return Err(zip_err_msg("invalid zip64 end-of-central-directory"));
+            }
+            cd_count = read_u64(data, z64 + 32)?;
+            cd_size = read_u64(data, z64 + 40)?;
+            cd_offset = read_u64(data, z64 + 48)?;
+        }
+
+        let cd_start = usize::try_from(cd_offset).map_err(|_| zip_err_msg("invalid central directory offset"))?;
+        let cd_len = usize::try_from(cd_size).map_err(|_| zip_err_msg("invalid central directory size"))?;
+        let cd_end = cd_start.checked_add(cd_len).filter(|&e| e <= data.len())
+            .ok_or_else(|| zip_err_msg("central directory out of bounds"))?;
+
+        let mut entries = Vec::with_capacity((cd_count as usize).min(256));
+        let mut cur = cd_start;
+        while cur < cd_end {
+            if cur + 46 > cd_end || &data[cur..cur + 4] != b"PK\x01\x02" {
+                return Err(zip_err_msg("corrupt central directory header"));
+            }
+            let flags = read_u16(data, cur + 8)?;
+            let method = read_u16(data, cur + 10)?;
+            let mod_time = read_u16(data, cur + 12)?;
+            let mod_date = read_u16(data, cur + 14)?;
+            let crc32 = read_u32(data, cur + 16)?;
+            let mut comp_size = read_u32(data, cur + 20)? as u64;
+            let mut uncomp_size = read_u32(data, cur + 24)? as u64;
+            let name_len = read_u16(data, cur + 28)? as usize;
+            let extra_len = read_u16(data, cur + 30)? as usize;
+            let comment_len = read_u16(data, cur + 32)? as usize;
+            let ext_attr = read_u32(data, cur + 38)?;
+            let mut local_offset = read_u32(data, cur + 42)? as u64;
+
+            let name_start = cur + 46;
+            let extra_start = name_start + name_len;
+            let next_cur = extra_start + extra_len + comment_len;
+            if next_cur > cd_end { return Err(zip_err_msg("central directory entry out of bounds")); }
+            let name = std::str::from_utf8(&data[name_start..extra_start]).map_err(|_| zip_err_msg("non-utf8 zip entry name"))?;
+
+            if comp_size == 0xFFFF_FFFF || uncomp_size == 0xFFFF_FFFF || local_offset == 0xFFFF_FFFF {
+                let mut ex = extra_start;
+                let ex_end = extra_start + extra_len;
+                while ex + 4 <= ex_end {
+                    let hid = read_u16(data, ex)?;
+                    let hlen = read_u16(data, ex + 2)? as usize;
+                    let body = ex + 4;
+                    if body + hlen > ex_end { break; }
+                    if hid == 0x0001 {
+                        let mut p = body;
+                        if uncomp_size == 0xFFFF_FFFF && p + 8 <= body + hlen { uncomp_size = read_u64(data, p)?; p += 8; }
+                        if comp_size == 0xFFFF_FFFF && p + 8 <= body + hlen { comp_size = read_u64(data, p)?; p += 8; }
+                        if local_offset == 0xFFFF_FFFF && p + 8 <= body + hlen { local_offset = read_u64(data, p)?; }
+                        break;
+                    }
+                    ex = body + hlen;
+                }
+            }
+            entries.push(ZipEntry { name, flags, method, mod_time, mod_date, crc32, comp_size, uncomp_size, ext_attr, local_offset });
+            cur = next_cur;
+        }
+        Ok(Self { data, entries })
+    }
+
+    fn find(&self, name: &str) -> Option<&ZipEntry<'a>> {
+        self.entries.iter().find(|e| e.name == name)
+    }
+
+    fn payload(&self, entry: &ZipEntry<'a>) -> Result<&'a [u8], CoreError> {
+        let lfh = usize::try_from(entry.local_offset).map_err(|_| zip_err_msg("invalid local header offset"))?;
+        if lfh + 30 > self.data.len() || &self.data[lfh..lfh + 4] != b"PK\x03\x04" {
+            return Err(zip_err_msg("corrupt local file header"));
+        }
+        let nlen = read_u16(self.data, lfh + 26)? as usize;
+        let xlen = read_u16(self.data, lfh + 28)? as usize;
+        let start = lfh.checked_add(30).and_then(|v| v.checked_add(nlen)).and_then(|v| v.checked_add(xlen))
+            .ok_or_else(|| zip_err_msg("local header overflow"))?;
+        let clen = usize::try_from(entry.comp_size).map_err(|_| zip_err_msg("compressed size overflow"))?;
+        let end = start.checked_add(clen).filter(|&e| e <= self.data.len())
+            .ok_or_else(|| zip_err_msg("entry payload out of bounds"))?;
+        Ok(&self.data[start..end])
+    }
+
+    fn read_entry(&self, entry: &ZipEntry<'a>, limit: u64) -> Result<Vec<u8>, CoreError> {
+        if entry.flags & 1 != 0 { return Err(zip_err_msg("encrypted docx entry not supported")); }
+        if entry.uncomp_size > limit {
+            return Err(CoreError::DocxTooLarge { size: entry.uncomp_size, limit });
+        }
+        let raw = self.payload(entry)?;
+        let out = match entry.method {
+            0 => {
+                if raw.len() as u64 != entry.uncomp_size { return Err(zip_err_msg("stored entry size mismatch")); }
+                raw.to_vec()
+            }
+            8 => miniz_oxide::inflate::decompress_to_vec_with_limit(raw, limit as usize).map_err(|e| match e.status {
+                miniz_oxide::inflate::TINFLStatus::HasMoreOutput => CoreError::DocxTooLarge { size: limit + 1, limit },
+                _ => zip_err_msg("corrupt deflate stream"),
+            })?,
+            _ => return Err(zip_err_msg("unsupported zip compression method")),
+        };
+        if crc32fast::hash(&out) != entry.crc32 {
+            return Err(zip_err_msg("zip crc32 mismatch"));
+        }
+        Ok(out)
+    }
+}
+
+fn push_u16(out: &mut Vec<u8>, v: u16) { out.extend_from_slice(&v.to_le_bytes()); }
+fn push_u32(out: &mut Vec<u8>, v: u32) { out.extend_from_slice(&v.to_le_bytes()); }
+
+fn read_document_xml(archive: &DocxZip<'_>) -> Result<Vec<u8>, CoreError> {
+    let entry = archive.find("word/document.xml").ok_or_else(|| zip_err_msg("missing word/document.xml"))?;
+    archive.read_entry(entry, MAX_DOCUMENT_XML_BYTES)
 }
 
 #[derive(Default)]
@@ -36,8 +202,8 @@ pub(crate) struct ParagraphContext {
 }
 
 pub(crate) fn extract_docx_text_and_toc(bytes: &[u8]) -> Result<(String, ParagraphContext), CoreError> {
-    let xml = read_document_xml(&mut ZipArchive::new(Cursor::new(bytes)).map_err(zip_err)?)?;
-    let tree = parse_doc_tree::<false>(&xml)?;
+    let xml = read_document_xml(&DocxZip::open(bytes)?)?;
+    let tree = parse_doc_tree(&xml, false)?;
     Ok((tree.non_empty_texts.join("\n\n"), tree.context))
 }
 
@@ -61,22 +227,52 @@ pub fn patch_docx_with_notes(
     patch_docx_zip(orig_docx, tape, decisions, pending, esc.as_deref(), approved_notes)
 }
 
-fn read_optional_part(archive: &mut ZipArchive<Cursor<&[u8]>>, name: &str) -> Result<Option<Vec<u8>>, CoreError> {
-    let Ok(mut file) = archive.by_name(name) else { return Ok(None); };
-    if file.size() > MAX_DOCUMENT_XML_BYTES {
-        return Err(CoreError::DocxTooLarge { size: file.size(), limit: MAX_DOCUMENT_XML_BYTES });
-    }
-    let mut buf = Vec::with_capacity(file.size() as usize);
-    file.read_to_end(&mut buf).map_err(zip_err)?;
-    Ok(Some(buf))
+fn read_optional_part(archive: &DocxZip<'_>, name: &str) -> Result<Option<Vec<u8>>, CoreError> {
+    let Some(entry) = archive.find(name) else { return Ok(None); };
+    Ok(Some(archive.read_entry(entry, MAX_DOCUMENT_XML_BYTES)?))
 }
 
-fn parse_note_entries(xml: &[u8], tag: &[u8]) -> Result<Vec<(String, Span, String)>, CoreError> {
+fn is_rev_id_tag(local: &[u8]) -> bool {
+    matches!(
+        local,
+        b"ins" | b"del" | b"moveFrom" | b"moveTo"
+            | b"moveFromRangeStart" | b"moveFromRangeEnd"
+            | b"moveToRangeStart" | b"moveToRangeEnd"
+            | b"rPrChange" | b"pPrChange" | b"tblPrChange" | b"trPrChange" | b"tcPrChange"
+            | b"tblGridChange" | b"sectPrChange" | b"numberingChange"
+            | b"customXmlInsRangeStart" | b"customXmlInsRangeEnd"
+            | b"customXmlDelRangeStart" | b"customXmlDelRangeEnd"
+    )
+}
+
+fn attr_val<'a>(e: &'a quick_xml::events::BytesStart<'a>, key: &[u8]) -> Option<std::borrow::Cow<'a, [u8]>> {
+    for a in e.attributes().flatten() {
+        if a.key.local_name().as_ref() == key { return Some(a.value); }
+    }
+    None
+}
+
+fn update_max_rev_id(e: &quick_xml::events::BytesStart<'_>, max_rev_id: &mut u64) {
+    if let Some(val) = attr_val(e, b"id") {
+        if let Ok(v) = std::str::from_utf8(&val).unwrap_or("").parse::<u64>() {
+            *max_rev_id = (*max_rev_id).max(v);
+        }
+    }
+}
+
+fn extract_part_lines_text(xml: &[u8]) -> Result<String, CoreError> {
+    let tree = parse_doc_tree(xml, false)?;
+    Ok(normalize(&tree.non_empty_texts.join("\n")).trim().to_string())
+}
+
+type NoteEntry = (String, Span, String);
+
+fn parse_note_entries(xml: &[u8], tag: &[u8]) -> Result<(Vec<NoteEntry>, u64), CoreError> {
     let mut reader = Reader::from_reader(xml);
     reader.config_mut().trim_text(false);
     let (mut buf, mut out) = (Vec::with_capacity(2048), Vec::new());
-    let (mut cur_id, mut cur_start, mut cur_skip, mut paras, mut cur_para) = (None::<String>, 0usize, false, Vec::<String>::new(), String::new());
-    let (mut in_p, mut in_t, mut del_depth) = (false, false, 0usize);
+    let (mut cur_id, mut cur_start, mut cur_skip, mut note_depth, mut max_rev_id) =
+        (None::<String>, 0usize, false, 0usize, 0u64);
     loop {
         let ev_start = reader.buffer_position() as usize;
         let event = reader.read_event_into(&mut buf).map_err(xml_err)?;
@@ -86,44 +282,24 @@ fn parse_note_entries(xml: &[u8], tag: &[u8]) -> Result<Vec<(String, Span, Strin
                 let empty = matches!(event, Event::Empty(_));
                 let ln = e.local_name();
                 let local = ln.as_ref();
+                if is_rev_id_tag(local) { update_max_rev_id(e, &mut max_rev_id); }
                 if local == tag && !empty {
-                    let (mut id, mut skip) = (String::new(), false);
-                    for a in e.attributes().flatten() {
-                        match a.key.local_name().as_ref() {
-                            b"id" => id = std::str::from_utf8(&a.value).unwrap_or("").to_string(),
-                            b"type" => skip = matches!(a.value.as_ref(), b"separator" | b"continuationSeparator" | b"continuationNotice"),
-                            _ => {}
-                        }
+                    if note_depth == 0 {
+                        let id = attr_val(e, b"id").and_then(|v| std::str::from_utf8(&v).ok().map(str::to_string)).unwrap_or_default();
+                        let skip = attr_val(e, b"type").is_some_and(|v| matches!(v.as_ref(), b"separator" | b"continuationSeparator" | b"continuationNotice"));
+                        (cur_id, cur_start, cur_skip) = (Some(id), ev_start, skip);
                     }
-                    (cur_id, cur_start, cur_skip) = (Some(id), ev_start, skip);
-                    paras.clear();
-                    cur_para.clear();
-                } else if cur_id.is_some() && !cur_skip {
-                    if local == b"p" && !empty { in_p = true; cur_para.clear(); }
-                    else if in_p && !empty && local == b"t" && del_depth == 0 { in_t = true; }
-                    else if in_p && !empty && matches!(local, b"del" | b"delText") { del_depth += 1; }
-                    else if in_p && empty && del_depth == 0 {
-                        if local == b"tab" { cur_para.push('\t'); } else if matches!(local, b"br" | b"cr") { cur_para.push('\n'); }
-                    }
+                    note_depth += 1;
                 }
             }
-            Event::Text(ref e) if in_t && del_depth == 0 => cur_para.push_str(&e.unescape().map_err(xml_err)?),
-            Event::End(ref e) => {
-                let ln = e.local_name();
-                let local = ln.as_ref();
-                if local == tag {
+            Event::End(ref e) if e.local_name().as_ref() == tag && note_depth > 0 => {
+                note_depth -= 1;
+                if note_depth == 0 {
                     if let Some(id) = cur_id.take().filter(|id| !cur_skip && !id.is_empty()) {
-                        let joined = normalize(&paras.join("\n"));
-                        out.push((id, (cur_start, ev_end), joined.trim().to_string()));
+                        let text = extract_part_lines_text(&xml[cur_start..ev_end])?;
+                        out.push((id, (cur_start, ev_end), text));
                     }
-                    (in_p, in_t, del_depth, cur_skip) = (false, false, 0, false);
-                } else if cur_id.is_some() && !cur_skip {
-                    if local == b"p" {
-                        let t = cur_para.trim();
-                        if !t.is_empty() { paras.push(t.to_string()); }
-                        (in_p, in_t) = (false, false);
-                    } else if local == b"t" { in_t = false; }
-                    else if matches!(local, b"del" | b"delText") { del_depth = del_depth.saturating_sub(1); }
+                    cur_skip = false;
                 }
             }
             Event::Eof => break,
@@ -131,40 +307,42 @@ fn parse_note_entries(xml: &[u8], tag: &[u8]) -> Result<Vec<(String, Span, Strin
         }
         buf.clear();
     }
+    Ok((out, max_rev_id))
+}
+
+fn patch_xml_with_lines(slice: &[u8], next: &str, author: Option<&str>, next_rev_id: &mut u64) -> Result<Vec<u8>, CoreError> {
+    let tree = parse_doc_tree(slice, true)?;
+    if tree.non_empty_texts.is_empty() { return Ok(slice.to_vec()); }
+    let lines: Vec<String> = next.split('\n').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+    let n = tree.non_empty_texts.len();
+    let actions: Vec<OrigParaAction> = tree.non_empty_texts.iter().enumerate().map(|(i, t)| OrigParaAction {
+        orig_text: t.clone(),
+        final_text: lines.get(i).cloned(),
+        inserts_after: if i + 1 == n && lines.len() > n { lines[n..].to_vec() } else { Vec::new() },
+    }).collect();
+    *next_rev_id = (*next_rev_id).max(tree.max_rev_id + 1);
+    let mut ctx = EmitCtx { xml: slice, actions: &actions, author, next_rev_id: *next_rev_id };
+    let (mut out, mut ncur) = (Vec::with_capacity(slice.len() + 128), 0usize);
+    for node in &tree.top_level_paras {
+        out.extend_from_slice(&slice[ncur..node.outer.0]);
+        ctx.emit_para(&mut out, node);
+        ncur = node.outer.1;
+    }
+    out.extend_from_slice(&slice[ncur..]);
+    *next_rev_id = ctx.next_rev_id;
     Ok(out)
 }
 
 fn patch_notes_xml(xml: &[u8], tag: &[u8], prefix: &str, approved: &BTreeMap<String, String>, author: Option<&str>) -> Result<Option<Vec<u8>>, CoreError> {
-    let entries = parse_note_entries(xml, tag)?;
+    let (entries, max_rev_id) = parse_note_entries(xml, tag)?;
     let has_any = entries.iter().any(|(id, _, orig)| approved.get(&format!("{prefix}:{id}")).is_some_and(|next| next != orig));
     if !has_any { return Ok(None); }
-    let (mut out, mut cursor) = (Vec::with_capacity(xml.len() + 256), 0usize);
+    let (mut out, mut cursor, mut next_rev_id) = (Vec::with_capacity(xml.len() + 256), 0usize, max_rev_id + 1);
     for (id, (ns, ne), orig) in entries {
         let Some(next) = approved.get(&format!("{prefix}:{id}")).filter(|n| *n != &orig) else { continue; };
         out.extend_from_slice(&xml[cursor..ns]);
-        let slice = &xml[ns..ne];
-        let tree = parse_doc_tree::<true>(slice)?;
-        if tree.non_empty_texts.is_empty() {
-            out.extend_from_slice(slice);
-        } else {
-            let mut lines = next.split('\n').map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
-            let first = lines.next().unwrap_or_default();
-            let rest: Vec<String> = lines.collect();
-            let mut actions: Vec<OrigParaAction> = tree.non_empty_texts.iter().enumerate().map(|(i, t)| OrigParaAction {
-                orig_text: t.clone(),
-                final_text: if i == 0 { Some(first.clone()) } else { None },
-                inserts_after: if i == 0 { rest.clone() } else { Vec::new() },
-            }).collect();
-            if actions[0].final_text.as_deref() == Some("") && actions[0].inserts_after.is_empty() { actions[0].final_text = None; }
-            let mut ctx = EmitCtx { xml: slice, actions: &actions, author, next_rev_id: tree.max_rev_id + 1 };
-            let mut ncur = 0usize;
-            for node in &tree.top_level_paras {
-                out.extend_from_slice(&slice[ncur..node.outer.0]);
-                ctx.emit_para(&mut out, node);
-                ncur = node.outer.1;
-            }
-            out.extend_from_slice(&slice[ncur..]);
-        }
+        let patched = patch_xml_with_lines(&xml[ns..ne], next, author, &mut next_rev_id)?;
+        out.extend_from_slice(&patched);
         cursor = ne;
     }
     out.extend_from_slice(&xml[cursor..]);
@@ -178,32 +356,42 @@ fn classify_non_body_part(name: &str) -> Option<StructuralPartKind> {
     else { None }
 }
 
-fn index_non_body_parts(archive: &mut ZipArchive<Cursor<&[u8]>>) -> Result<BTreeMap<String, (StructuralPartKind, u64, u32)>, CoreError> {
-    let mut map = BTreeMap::new();
-    for idx in 0..archive.len() {
-        let file = archive.by_index_raw(idx).map_err(zip_err)?;
-        let Some(kind) = classify_non_body_part(file.name()) else { continue; };
-        map.insert(file.name().to_string(), (kind, file.size(), file.crc32()));
-    }
-    Ok(map)
-}
-
 struct DocxStructureSide {
     footnotes: BTreeMap<String, String>,
     endnotes: BTreeMap<String, String>,
+    headers_footers: BTreeMap<String, (String, u64, u32)>,
     parts: BTreeMap<String, (StructuralPartKind, u64, u32)>,
 }
 
-fn read_structure_side(archive: &mut ZipArchive<Cursor<&[u8]>>) -> Result<DocxStructureSide, CoreError> {
-    let read_notes = |a: &mut ZipArchive<Cursor<&[u8]>>, path, tag| -> Result<BTreeMap<String, String>, CoreError> {
-        Ok(read_optional_part(a, path)?
-            .map(|b| parse_note_entries(&b, tag)).transpose()?.unwrap_or_default()
+fn read_structure_side(archive: &DocxZip<'_>) -> Result<DocxStructureSide, CoreError> {
+    let read_notes = |path, tag| -> Result<BTreeMap<String, String>, CoreError> {
+        Ok(read_optional_part(archive, path)?
+            .map(|b| parse_note_entries(&b, tag)).transpose()?.map(|(v, _)| v).unwrap_or_default()
             .into_iter().map(|(id, _, t)| (id, t)).collect())
     };
-    let footnotes = read_notes(archive, "word/footnotes.xml", b"footnote")?;
-    let endnotes = read_notes(archive, "word/endnotes.xml", b"endnote")?;
-    let parts = index_non_body_parts(archive)?;
-    Ok(DocxStructureSide { footnotes, endnotes, parts })
+    let footnotes = read_notes("word/footnotes.xml", b"footnote")?;
+    let endnotes = read_notes("word/endnotes.xml", b"endnote")?;
+    let (mut parts, mut headers_footers) = (BTreeMap::new(), BTreeMap::new());
+    for entry in &archive.entries {
+        let Some(kind) = classify_non_body_part(entry.name) else { continue; };
+        if kind == StructuralPartKind::HeaderFooter {
+            let bytes = archive.read_entry(entry, MAX_DOCUMENT_XML_BYTES)?;
+            let text = extract_part_lines_text(&bytes)?;
+            headers_footers.insert(entry.name.to_string(), (text, entry.uncomp_size, entry.crc32));
+        } else {
+            parts.insert(entry.name.to_string(), (kind, entry.uncomp_size, entry.crc32));
+        }
+    }
+    Ok(DocxStructureSide { footnotes, endnotes, headers_footers, parts })
+}
+
+fn diff_text_risk(lex: &CompiledLexicon, ot: &str, rt: &str) -> crate::model::RiskKind {
+    let ak = match (ot.is_empty(), rt.is_empty()) {
+        (true, false) => AlignKind::Insert,
+        (false, true) => AlignKind::Delete,
+        _ => AlignKind::OneToOne,
+    };
+    lex.analyze_change(ot, rt, ak, &[]).primary_kind
 }
 
 fn diff_structure_sides(orig: &DocxStructureSide, rev: &DocxStructureSide) -> Vec<StructuralChange> {
@@ -213,25 +401,47 @@ fn diff_structure_sides(orig: &DocxStructureSide, rev: &DocxStructureSide) -> Ve
         (&orig.footnotes, &rev.footnotes, "word/footnotes.xml", "footnote", StructuralPartKind::Footnote),
         (&orig.endnotes, &rev.endnotes, "word/endnotes.xml", "endnote", StructuralPartKind::Endnote),
     ] {
-        let ids: BTreeSet<&String> = om.keys().chain(rm.keys()).collect();
-        for id in ids {
+        for id in om.keys().chain(rm.keys()).collect::<BTreeSet<_>>() {
             let (ot, rt) = (om.get(id).map(String::as_str).unwrap_or(""), rm.get(id).map(String::as_str).unwrap_or(""));
             if ot == rt { continue; }
-            let ak = match (ot.is_empty(), rt.is_empty()) {
-                (true, false) => AlignKind::Insert,
-                (false, true) => AlignKind::Delete,
-                _ => AlignKind::OneToOne,
-            };
-            let rk = lex.analyze_change(ot, rt, ak, &[]).primary_kind;
             out.push(StructuralChange {
                 id: format!("{prefix}:{id}"), kind, part_name: format!("{xml_path}#{id}"),
                 orig_text: ot.to_string(), rev_text: rt.to_string(),
-                risk_kind: Some(rk), patchable: om.contains_key(id) && rm.contains_key(id),
+                risk_kind: Some(diff_text_risk(lex, ot, rt)), patchable: om.contains_key(id) && rm.contains_key(id),
             });
         }
     }
-    let parts: BTreeSet<&String> = orig.parts.keys().chain(rev.parts.keys()).collect();
-    for name in parts {
+    for name in orig.headers_footers.keys().chain(rev.headers_footers.keys()).collect::<BTreeSet<_>>() {
+        match (orig.headers_footers.get(name), rev.headers_footers.get(name)) {
+            (Some((ot, os, oc)), Some((rt, rs, rc))) => {
+                if ot != rt {
+                    out.push(StructuralChange {
+                        id: format!("part:{name}"), kind: StructuralPartKind::HeaderFooter, part_name: name.clone(),
+                        orig_text: ot.clone(), rev_text: rt.clone(),
+                        risk_kind: Some(diff_text_risk(lex, ot, rt)), patchable: !ot.is_empty() && !rt.is_empty(),
+                    });
+                } else if ot.is_empty() && (os != rs || oc != rc) {
+                    out.push(StructuralChange {
+                        id: format!("part:{name}"), kind: StructuralPartKind::HeaderFooter, part_name: name.clone(),
+                        orig_text: "orig".to_string(), rev_text: "rev".to_string(),
+                        risk_kind: None, patchable: false,
+                    });
+                }
+            }
+            (o, r) => {
+                let ot = o.map(|(t, _, _)| t.as_str()).unwrap_or("");
+                let rt = r.map(|(t, _, _)| t.as_str()).unwrap_or("");
+                let risk_kind = (!ot.is_empty() || !rt.is_empty()).then(|| diff_text_risk(lex, ot, rt));
+                out.push(StructuralChange {
+                    id: format!("part:{name}"), kind: StructuralPartKind::HeaderFooter, part_name: name.clone(),
+                    orig_text: if !ot.is_empty() { ot.to_string() } else if o.is_some() { "orig".to_string() } else { String::new() },
+                    rev_text: if !rt.is_empty() { rt.to_string() } else if r.is_some() { "rev".to_string() } else { String::new() },
+                    risk_kind, patchable: false,
+                });
+            }
+        }
+    }
+    for name in orig.parts.keys().chain(rev.parts.keys()).collect::<BTreeSet<_>>() {
         match (orig.parts.get(name), rev.parts.get(name)) {
             (Some(&(_, os, oc)), Some(&(_, rs, rc))) if os == rs && oc == rc => continue,
             (o, r) => {
@@ -254,10 +464,10 @@ pub(crate) fn extract_docx_audit_pair(
     orig_docx: &[u8], rev_docx: &[u8],
 ) -> Result<DocxAuditPair, CoreError> {
     let extract_side = |bytes: &[u8]| -> Result<(String, ParagraphContext, DocxStructureSide), CoreError> {
-        let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(zip_err)?;
-        let xml = read_document_xml(&mut archive)?;
-        let tree = parse_doc_tree::<false>(&xml)?;
-        let structure = read_structure_side(&mut archive)?;
+        let archive = DocxZip::open(bytes)?;
+        let xml = read_document_xml(&archive)?;
+        let tree = parse_doc_tree(&xml, false)?;
+        let structure = read_structure_side(&archive)?;
         Ok((tree.non_empty_texts.join("\n\n"), tree.context, structure))
     };
     let (o, r) = par_join(|| extract_side(orig_docx), || extract_side(rev_docx));
@@ -268,8 +478,8 @@ pub(crate) fn extract_docx_audit_pair(
 
 pub fn diff_docx_structure(orig_docx: &[u8], rev_docx: &[u8]) -> Result<Vec<StructuralChange>, CoreError> {
     let (o, r) = par_join(
-        || read_structure_side(&mut ZipArchive::new(Cursor::new(orig_docx)).map_err(zip_err)?),
-        || read_structure_side(&mut ZipArchive::new(Cursor::new(rev_docx)).map_err(zip_err)?),
+        || read_structure_side(&DocxZip::open(orig_docx)?),
+        || read_structure_side(&DocxZip::open(rev_docx)?),
     );
     Ok(diff_structure_sides(&o?, &r?))
 }
@@ -281,34 +491,97 @@ fn patch_docx_zip(
     if decisions.len() != tape.changes.len() {
         return Err(CoreError::DecisionCountMismatch { expected: tape.changes.len(), actual: decisions.len() });
     }
-    let mut archive = ZipArchive::new(Cursor::new(orig_docx)).map_err(zip_err)?;
-    let patched_xml = patch_document_xml(&read_document_xml(&mut archive)?, tape, decisions, pending, author)?;
+    let archive = DocxZip::open(orig_docx)?;
+    let patched_xml = patch_document_xml(&read_document_xml(&archive)?, tape, decisions, pending, author)?;
     let patched_fn = if approved_notes.keys().any(|k| k.starts_with("footnote:")) {
-        read_optional_part(&mut archive, "word/footnotes.xml")?
+        read_optional_part(&archive, "word/footnotes.xml")?
             .and_then(|b| patch_notes_xml(&b, b"footnote", "footnote", approved_notes, author).transpose()).transpose()?
     } else { None };
     let patched_en = if approved_notes.keys().any(|k| k.starts_with("endnote:")) {
-        read_optional_part(&mut archive, "word/endnotes.xml")?
+        read_optional_part(&archive, "word/endnotes.xml")?
             .and_then(|b| patch_notes_xml(&b, b"endnote", "endnote", approved_notes, author).transpose()).transpose()?
     } else { None };
-    let mut zw = ZipWriter::new(Cursor::new(Vec::with_capacity(orig_docx.len() + 4096)));
-    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-    for idx in 0..archive.len() {
-        let file = archive.by_index(idx).map_err(zip_err)?;
-        let replacement = match file.name() {
+    let mut patched_hf: BTreeMap<&str, Vec<u8>> = BTreeMap::new();
+    for (k, next) in approved_notes {
+        let Some(part_name) = k.strip_prefix("part:") else { continue; };
+        if classify_non_body_part(part_name) != Some(StructuralPartKind::HeaderFooter) { continue; }
+        let Some(bytes) = read_optional_part(&archive, part_name)? else { continue; };
+        if extract_part_lines_text(&bytes)? == next.trim() { continue; }
+        let mut next_rev_id = 1u64;
+        patched_hf.insert(part_name, patch_xml_with_lines(&bytes, next, author, &mut next_rev_id)?);
+    }
+
+    let mut out = Vec::with_capacity(orig_docx.len() + 4096);
+    let mut cd = Vec::with_capacity(archive.entries.len() * 80);
+    for entry in &archive.entries {
+        let replacement = match entry.name {
             "word/document.xml" => Some(patched_xml.as_slice()),
             "word/footnotes.xml" => patched_fn.as_deref(),
             "word/endnotes.xml" => patched_en.as_deref(),
-            _ => None,
+            name => patched_hf.get(name).map(Vec::as_slice),
         };
-        if let Some(bytes) = replacement {
-            zw.start_file(file.name(), opts).map_err(zip_err)?;
-            zw.write_all(bytes).map_err(zip_err)?;
+        let local_off = u32::try_from(out.len()).map_err(|_| zip_err_msg("output zip exceeds 4GiB"))?;
+        let name_bytes = entry.name.as_bytes();
+        let name_len = u16::try_from(name_bytes.len()).map_err(|_| zip_err_msg("zip entry name too long"))?;
+        let owned;
+        let (flags, method, crc, uncomp_len, payload): (u16, u16, u32, u32, &[u8]) = if let Some(bytes) = replacement {
+            owned = miniz_oxide::deflate::compress_to_vec(bytes, 6);
+            let fl = if entry.name.is_ascii() { 0 } else { 0x0800 };
+            let ulen = u32::try_from(bytes.len()).map_err(|_| zip_err_msg("entry exceeds 4GiB"))?;
+            (fl, 8, crc32fast::hash(bytes), ulen, owned.as_slice())
         } else {
-            zw.raw_copy_file(file).map_err(zip_err)?;
-        }
+            let raw = archive.payload(entry)?;
+            let ulen = u32::try_from(entry.uncomp_size).map_err(|_| zip_err_msg("entry exceeds 4GiB"))?;
+            (entry.flags & !0x0008, entry.method, entry.crc32, ulen, raw)
+        };
+        let comp_len = u32::try_from(payload.len()).map_err(|_| zip_err_msg("compressed entry exceeds 4GiB"))?;
+
+        out.extend_from_slice(b"PK\x03\x04");
+        push_u16(&mut out, 20);
+        push_u16(&mut out, flags);
+        push_u16(&mut out, method);
+        push_u16(&mut out, entry.mod_time);
+        push_u16(&mut out, entry.mod_date);
+        push_u32(&mut out, crc);
+        push_u32(&mut out, comp_len);
+        push_u32(&mut out, uncomp_len);
+        push_u16(&mut out, name_len);
+        push_u16(&mut out, 0);
+        out.extend_from_slice(name_bytes);
+        out.extend_from_slice(payload);
+
+        cd.extend_from_slice(b"PK\x01\x02");
+        push_u16(&mut cd, 20);
+        push_u16(&mut cd, 20);
+        push_u16(&mut cd, flags);
+        push_u16(&mut cd, method);
+        push_u16(&mut cd, entry.mod_time);
+        push_u16(&mut cd, entry.mod_date);
+        push_u32(&mut cd, crc);
+        push_u32(&mut cd, comp_len);
+        push_u32(&mut cd, uncomp_len);
+        push_u16(&mut cd, name_len);
+        push_u16(&mut cd, 0);
+        push_u16(&mut cd, 0);
+        push_u16(&mut cd, 0);
+        push_u16(&mut cd, 0);
+        push_u32(&mut cd, entry.ext_attr);
+        push_u32(&mut cd, local_off);
+        cd.extend_from_slice(name_bytes);
     }
-    Ok(zw.finish().map_err(zip_err)?.into_inner())
+    let cd_offset = u32::try_from(out.len()).map_err(|_| zip_err_msg("output zip exceeds 4GiB"))?;
+    let cd_size = u32::try_from(cd.len()).map_err(|_| zip_err_msg("central directory exceeds 4GiB"))?;
+    let count = u16::try_from(archive.entries.len()).map_err(|_| zip_err_msg("too many zip entries"))?;
+    out.extend_from_slice(&cd);
+    out.extend_from_slice(b"PK\x05\x06");
+    push_u16(&mut out, 0);
+    push_u16(&mut out, 0);
+    push_u16(&mut out, count);
+    push_u16(&mut out, count);
+    push_u32(&mut out, cd_size);
+    push_u32(&mut out, cd_offset);
+    push_u16(&mut out, 0);
+    Ok(out)
 }
 
 struct OrigParaAction { orig_text: String, final_text: Option<String>, inserts_after: Vec<String> }
@@ -382,15 +655,32 @@ enum PreservedChild { RawSpan(Span), WrappedRun { rpr: Option<Span>, inner: Vec<
 
 #[derive(Default)]
 struct ParaNode {
-    raw_slot: usize, outer: Span, inner: Span, in_table_cell: bool, non_empty_idx: Option<usize>,
+    raw_slot: usize, outer: Span, inner: Span, in_table_cell: bool, has_sect_pr: bool, non_empty_idx: Option<usize>,
     ppr_span: Option<Span>, first_text_rpr: Option<Span>, leading_anchors: Vec<Span>, preserved: Vec<PreservedChild>, nested: Vec<ParaNode>,
 }
 
 #[derive(Default)]
-struct RunState { start: usize, rpr: Option<Span>, has_text: bool, non_text: Vec<Span>, open: Option<(usize, bool)> }
+struct RunState { start: usize, rpr: Option<Span>, has_text: bool, has_note_ref: bool, non_text: Vec<Span>, open: Option<(usize, bool)> }
 
 #[derive(Default)]
-enum ParaChild { #[default] None, Ppr(usize), Run(RunState), Raw(usize), Other(usize, usize) }
+enum ParaChild {
+    #[default]
+    None,
+    Ppr { start: usize, close_depth: usize },
+    Run { state: RunState, close_depth: usize },
+    Raw { start: usize, close_depth: usize, leading: bool },
+    Other { start: usize, nested_before: usize, close_depth: usize },
+}
+
+impl ParaChild {
+    fn close_depth(&self) -> Option<usize> {
+        match *self {
+            Self::None => None,
+            Self::Ppr { close_depth, .. } | Self::Run { close_depth, .. }
+                | Self::Raw { close_depth, .. } | Self::Other { close_depth, .. } => Some(close_depth),
+        }
+    }
+}
 
 #[derive(Default)]
 struct ParaBuilder { node: ParaNode, depth: usize, seen_text_run: bool, child: ParaChild }
@@ -418,7 +708,7 @@ fn is_toc_field_instr(instr: &str) -> bool {
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(|c: char| c.is_whitespace() || c == '\\'))
 }
 
-fn parse_doc_tree<const FULL: bool>(xml: &[u8]) -> Result<DocTree, CoreError> {
+fn parse_doc_tree(xml: &[u8], full: bool) -> Result<DocTree, CoreError> {
     let mut reader = Reader::from_reader(xml);
     reader.config_mut().trim_text(false);
     let mut buf = Vec::with_capacity(4096);
@@ -428,29 +718,26 @@ fn parse_doc_tree<const FULL: bool>(xml: &[u8]) -> Result<DocTree, CoreError> {
     // Recognize only the ordinary Word document/body/p/r/t path. A table,
     // field, styled run, equation or unknown wrapper invalidates the proof.
     let mut plain_path = Vec::<bool>::new();
-    let (mut sdt_toc_stack, mut fld_toc_stack) = (Vec::<bool>::new(), Vec::<bool>::new());
-    let (mut in_text, mut in_instr, mut del_depth, mut math_depth, mut max_rev_id, mut body) = (false, false, 0usize, 0usize, 0u64, None);
+    let (mut sdt_toc_stack, mut fld_toc_stack, mut alt_stack) = (Vec::<bool>::new(), Vec::<bool>::new(), Vec::<bool>::new());
+    let (mut in_text, mut in_instr, mut del_depth, mut math_depth, mut skip_alt_depth, mut max_rev_id, mut body) =
+        (false, false, 0usize, 0usize, 0usize, 0u64, None);
 
     loop {
-        let ev_start = if FULL { reader.buffer_position() as usize } else { 0 };
+        let ev_start = if full { reader.buffer_position() as usize } else { 0 };
         let event = reader.read_event_into(&mut buf).map_err(xml_err)?;
-        let ev_end = if FULL { reader.buffer_position() as usize } else { 0 };
+        let ev_end = if full { reader.buffer_position() as usize } else { 0 };
 
         match event {
             Event::Start(ref e) | Event::Empty(ref e) => {
                 let empty = matches!(event, Event::Empty(_));
                 let ln = e.local_name();
                 let local = ln.as_ref();
-                if FULL {
+                if full {
                     if local == b"body" {
                         if !empty && body.is_none_or(|(s, e)| s < e) { body = Some((ev_end, ev_end)); }
                         else if empty && body.is_none() { body = Some((ev_start, ev_end)); }
-                    } else if matches!(local, b"ins" | b"del") {
-                        for attr in e.attributes().flatten().filter(|a| a.key.local_name().as_ref() == b"id") {
-                            if let Ok(v) = std::str::from_utf8(&attr.value).unwrap_or("").parse::<u64>() {
-                                max_rev_id = max_rev_id.max(v);
-                            }
-                        }
+                    } else if is_rev_id_tag(local) {
+                        update_max_rev_id(e, &mut max_rev_id);
                     }
                 }
                 let plain_node = plain_path.last().copied().unwrap_or(true) && match (plain_path.len(), e.name().as_ref()) {
@@ -463,35 +750,70 @@ fn parse_doc_tree<const FULL: bool>(xml: &[u8]) -> Result<DocTree, CoreError> {
                     raw_plain[pb.node.raw_slot] &= plain_node;
                 }
                 if !empty {
-                    if local == b"p" { raw_plain.push(plain_node && fld_toc_stack.is_empty()); }
                     plain_path.push(plain_node);
+                }
+                if skip_alt_depth > 0 {
+                    if !empty {
+                        skip_alt_depth += 1;
+                        if full {
+                            if let Some(pb) = para_stack.last_mut() { pb.depth += 1; }
+                            is_tc_stack.push(false);
+                        }
+                    }
+                    buf.clear();
+                    continue;
+                }
+                if local == b"AlternateContent" && !empty {
+                    alt_stack.push(false);
+                } else if local == b"Choice" {
+                    if let Some(chosen) = alt_stack.last_mut() {
+                        if *chosen {
+                            if !empty {
+                                skip_alt_depth = 1;
+                                if full {
+                                    if let Some(pb) = para_stack.last_mut() { pb.depth += 1; }
+                                    is_tc_stack.push(false);
+                                }
+                            }
+                            buf.clear();
+                            continue;
+                        }
+                        *chosen = true;
+                    }
+                } else if local == b"Fallback" && alt_stack.last() == Some(&true) {
+                    if !empty {
+                        skip_alt_depth = 1;
+                        if full {
+                            if let Some(pb) = para_stack.last_mut() { pb.depth += 1; }
+                            is_tc_stack.push(false);
+                        }
+                    }
+                    buf.clear();
+                    continue;
                 }
                 if !empty && local == b"sdt" {
                     sdt_toc_stack.push(false);
                 } else if local == b"docPartGallery" {
                     if let Some(slot) = sdt_toc_stack.last_mut() {
-                        if e.attributes().flatten().any(|a| {
-                            a.key.local_name().as_ref() == b"val"
-                                && std::str::from_utf8(&a.value).unwrap_or("").eq_ignore_ascii_case("Table of Contents")
-                        }) { *slot = true; }
+                        if attr_val(e, b"val").is_some_and(|v| std::str::from_utf8(&v).unwrap_or("").eq_ignore_ascii_case("Table of Contents")) {
+                            *slot = true;
+                        }
                     }
                 } else if !empty && local == b"fldSimple" {
-                    let is_toc = e.attributes().flatten().any(|a| {
-                        a.key.local_name().as_ref() == b"instr"
-                            && is_toc_field_instr(std::str::from_utf8(&a.value).unwrap_or(""))
-                    });
+                    let is_toc = attr_val(e, b"instr").is_some_and(|v| is_toc_field_instr(std::str::from_utf8(&v).unwrap_or("")));
                     fld_toc_stack.push(is_toc);
                 } else if local == b"fldChar" && del_depth == 0 {
-                    for a in e.attributes().flatten().filter(|a| a.key.local_name().as_ref() == b"fldCharType") {
-                        match a.value.as_ref() {
+                    if let Some(v) = attr_val(e, b"fldCharType") {
+                        match v.as_ref() {
                             b"begin" => fld_toc_stack.push(false),
                             b"end" => { fld_toc_stack.pop(); }
                             _ => {}
                         }
                     }
                 }
-                if !empty && local == b"p" {
+                if !empty && local == b"p" && del_depth == 0 {
                     let raw_slot = raw_texts.len();
+                    raw_plain.push(plain_node && fld_toc_stack.is_empty());
                     raw_texts.push(String::new());
                     raw_toc.push(sdt_toc_stack.iter().any(|&x| x) || fld_toc_stack.iter().any(|&x| x));
                     para_stack.push(ParaBuilder {
@@ -499,55 +821,69 @@ fn parse_doc_tree<const FULL: bool>(xml: &[u8]) -> Result<DocTree, CoreError> {
                             raw_slot,
                             outer: (ev_start, 0),
                             inner: (ev_end, 0),
-                            in_table_cell: FULL && is_tc_stack.last().copied().unwrap_or(false),
+                            in_table_cell: full && is_tc_stack.last().copied().unwrap_or(false),
                             ..Default::default()
                         },
                         ..Default::default()
                     });
                 } else {
                     if let Some(pb) = para_stack.last_mut() {
-                        if FULL {
-                            match pb.depth {
-                                0 => match local {
-                                    b"pPr" if pb.node.ppr_span.is_none() => {
-                                        if empty { pb.node.ppr_span = Some((ev_start, ev_end)); }
-                                        else { pb.child = ParaChild::Ppr(ev_start); }
+                        if full {
+                            if del_depth == 0 {
+                                match &mut pb.child {
+                                    ParaChild::None => match local {
+                                        b"pPr" if pb.depth == 0 && pb.node.ppr_span.is_none() => {
+                                            if empty { pb.node.ppr_span = Some((ev_start, ev_end)); }
+                                            else { pb.child = ParaChild::Ppr { start: ev_start, close_depth: pb.depth + 1 }; }
+                                        }
+                                        b"r" if !empty => {
+                                            pb.child = ParaChild::Run { state: RunState { start: ev_start, ..Default::default() }, close_depth: pb.depth + 1 };
+                                        }
+                                        b"commentRangeStart" | b"bookmarkStart" => {
+                                            if empty { pb.node.leading_anchors.push((ev_start, ev_end)); }
+                                            else { pb.child = ParaChild::Raw { start: ev_start, close_depth: pb.depth + 1, leading: true }; }
+                                        }
+                                        b"commentRangeEnd" | b"bookmarkEnd" | b"oMath" | b"oMathPara" | b"AlternateContent" => {
+                                            if empty { pb.node.preserved.push(PreservedChild::RawSpan((ev_start, ev_end))); }
+                                            else { pb.child = ParaChild::Raw { start: ev_start, close_depth: pb.depth + 1, leading: false }; }
+                                        }
+                                        b"ins" | b"moveTo" | b"hyperlink" | b"sdt" | b"sdtContent" | b"smartTag" | b"customXml"
+                                            | b"del" | b"moveFrom" | b"delText" => {}
+                                        _ if !empty => {
+                                            pb.child = ParaChild::Other { start: ev_start, nested_before: pb.node.nested.len(), close_depth: pb.depth + 1 };
+                                        }
+                                        _ => {}
+                                    },
+                                    ParaChild::Ppr { .. } => {
+                                        if local == b"sectPr" { pb.node.has_sect_pr = true; }
                                     }
-                                    b"r" if !empty => pb.child = ParaChild::Run(RunState { start: ev_start, ..Default::default() }),
-                                    b"commentRangeStart" if empty => pb.node.leading_anchors.push((ev_start, ev_end)),
-                                    b"commentRangeEnd" | b"bookmarkStart" | b"bookmarkEnd" if empty => pb.node.preserved.push(PreservedChild::RawSpan((ev_start, ev_end))),
-                                    b"oMath" | b"oMathPara" => {
-                                        if empty { pb.node.preserved.push(PreservedChild::RawSpan((ev_start, ev_end))); }
-                                        else { pb.child = ParaChild::Raw(ev_start); }
+                                    ParaChild::Run { state: run, close_depth } if pb.depth == *close_depth => {
+                                        if local == b"rPr" && run.rpr.is_none() {
+                                            if empty { run.rpr = Some((ev_start, ev_end)); } else { run.open = Some((ev_start, true)); }
+                                        } else if matches!(local, b"t" | b"tab" | b"br" | b"cr" | b"delText" | b"noBreakHyphen") {
+                                            run.has_text = true;
+                                        } else if matches!(
+                                            local,
+                                            b"drawing" | b"pict" | b"object" | b"AlternateContent"
+                                                | b"footnoteReference" | b"endnoteReference"
+                                                | b"footnoteRef" | b"endnoteRef" | b"commentReference"
+                                                | b"fldChar" | b"instrText" | b"sym"
+                                        ) {
+                                            if matches!(local, b"footnoteRef" | b"endnoteRef") { run.has_note_ref = true; }
+                                            if empty { run.non_text.push((ev_start, ev_end)); } else { run.open = Some((ev_start, false)); }
+                                        }
                                     }
-                                    _ if !empty => pb.child = ParaChild::Other(ev_start, pb.node.nested.len()),
                                     _ => {}
-                                },
-                                1 => if let ParaChild::Run(run) = &mut pb.child {
-                                    if local == b"rPr" && run.rpr.is_none() {
-                                        if empty { run.rpr = Some((ev_start, ev_end)); } else { run.open = Some((ev_start, true)); }
-                                    } else if matches!(local, b"t" | b"tab" | b"br" | b"cr" | b"delText") {
-                                        run.has_text = true;
-                                    } else if matches!(
-                                        local,
-                                        b"drawing" | b"pict" | b"object" | b"footnoteReference" | b"endnoteReference"
-                                            | b"footnoteRef" | b"endnoteRef" | b"commentReference" | b"fldChar" | b"instrText" | b"sym"
-                                    ) {
-                                        if empty { run.non_text.push((ev_start, ev_end)); } else { run.open = Some((ev_start, false)); }
-                                    }
-                                },
-                                _ => {}
+                                }
                             }
                             if !empty { pb.depth += 1; }
                         }
-                        if empty && del_depth == 0 {
+                        if empty && del_depth == 0 && math_depth == 0 {
                             match local {
                                 b"tab" => raw_texts[pb.node.raw_slot].push('\t'),
                                 b"br" | b"cr" => raw_texts[pb.node.raw_slot].push('\n'),
-                                b"pStyle" if e.attributes().flatten().any(|a| {
-                                    a.key.local_name().as_ref() == b"val"
-                                        && is_word_toc_style(std::str::from_utf8(&a.value).unwrap_or(""))
-                                }) => raw_toc[pb.node.raw_slot] = true,
+                                b"noBreakHyphen" => raw_texts[pb.node.raw_slot].push('-'),
+                                b"pStyle" if attr_val(e, b"val").is_some_and(|v| is_word_toc_style(std::str::from_utf8(&v).unwrap_or(""))) => raw_toc[pb.node.raw_slot] = true,
                                 _ => {}
                             }
                         }
@@ -556,15 +892,19 @@ fn parse_doc_tree<const FULL: bool>(xml: &[u8]) -> Result<DocTree, CoreError> {
                         match local {
                             b"oMath" | b"oMathPara" => math_depth += 1,
                             b"t" if del_depth == 0 && math_depth == 0 => in_text = true,
-                            b"instrText" if del_depth == 0 => in_instr = true,
-                            b"del" | b"delText" => del_depth += 1,
+                            b"instrText" if del_depth == 0 && math_depth == 0 => in_instr = true,
+                            b"del" | b"delText" | b"moveFrom" => del_depth += 1,
                             _ => {}
                         }
                     }
                 }
-                if FULL && !empty { is_tc_stack.push(matches!(local, b"tc" | b"txbxContent")); }
+                if full && !empty {
+                    let inherit = is_tc_stack.last().copied().unwrap_or(false)
+                        && matches!(local, b"sdt" | b"sdtContent" | b"customXml" | b"smartTag");
+                    is_tc_stack.push(inherit || matches!(local, b"tc" | b"txbxContent" | b"hdr" | b"ftr" | b"footnote" | b"endnote"));
+                }
             }
-            Event::Text(ref e) if (in_text || in_instr) && del_depth == 0 => if let Some(pb) = para_stack.last() {
+            Event::Text(ref e) if (in_text || in_instr) && del_depth == 0 && skip_alt_depth == 0 => if let Some(pb) = para_stack.last() {
                 if in_instr {
                     let txt = e.unescape().map_err(xml_err)?;
                     if is_toc_field_instr(&txt) {
@@ -579,12 +919,22 @@ fn parse_doc_tree<const FULL: bool>(xml: &[u8]) -> Result<DocTree, CoreError> {
                 let ln = e.local_name();
                 let local = ln.as_ref();
                 plain_path.pop();
-                if local == b"sdt" { sdt_toc_stack.pop(); }
+                if skip_alt_depth > 0 {
+                    skip_alt_depth -= 1;
+                    if full {
+                        is_tc_stack.pop();
+                        if let Some(pb) = para_stack.last_mut() { pb.depth = pb.depth.saturating_sub(1); }
+                    }
+                    buf.clear();
+                    continue;
+                }
+                if local == b"AlternateContent" { alt_stack.pop(); }
+                else if local == b"sdt" { sdt_toc_stack.pop(); }
                 else if local == b"fldSimple" { fld_toc_stack.pop(); }
-                if FULL { is_tc_stack.pop(); }
-                if local == b"p" {
+                if full { is_tc_stack.pop(); }
+                if local == b"p" && del_depth == 0 {
                     if let Some(mut pb) = para_stack.pop() {
-                        if FULL {
+                        if full {
                             (pb.node.inner.1, pb.node.outer.1) = (ev_start, ev_end);
                             match para_stack.last_mut() {
                                 Some(parent) => parent.node.nested.push(pb.node),
@@ -597,37 +947,45 @@ fn parse_doc_tree<const FULL: bool>(xml: &[u8]) -> Result<DocTree, CoreError> {
                         b"oMath" | b"oMathPara" => math_depth = math_depth.saturating_sub(1),
                         b"t" => in_text = false,
                         b"instrText" => in_instr = false,
-                        b"del" | b"delText" => del_depth = del_depth.saturating_sub(1),
+                        b"del" | b"delText" | b"moveFrom" => del_depth = del_depth.saturating_sub(1),
                         _ => {}
                     }
-                    if let Some(pb) = para_stack.last_mut().filter(|_| FULL) {
-                        match pb.depth {
-                            2 => if let ParaChild::Run(run) = &mut pb.child {
+                    if let Some(pb) = para_stack.last_mut().filter(|_| full) {
+                        if let ParaChild::Run { state: run, close_depth } = &mut pb.child {
+                            if pb.depth == *close_depth + 1 {
                                 if let Some((s, is_rpr)) = run.open.take() {
                                     if is_rpr { run.rpr = Some((s, ev_end)); } else { run.non_text.push((s, ev_end)); }
                                 }
-                            },
-                            1 => match std::mem::take(&mut pb.child) {
-                                ParaChild::Ppr(s) => pb.node.ppr_span = Some((s, ev_end)),
-                                ParaChild::Run(run) => {
+                            }
+                        }
+                        if pb.child.close_depth() == Some(pb.depth) {
+                            match std::mem::take(&mut pb.child) {
+                                ParaChild::Ppr { start, .. } => pb.node.ppr_span = Some((start, ev_end)),
+                                ParaChild::Run { state: run, .. } => {
                                     if !run.non_text.is_empty() {
-                                        pb.node.preserved.push(if !run.has_text {
-                                            PreservedChild::RawSpan((run.start, ev_end))
+                                        if !run.has_text && run.has_note_ref && !pb.seen_text_run && run.non_text.len() == 1 {
+                                            pb.node.leading_anchors.push((run.start, ev_end));
                                         } else {
-                                            PreservedChild::WrappedRun { rpr: run.rpr, inner: run.non_text }
-                                        });
+                                            pb.node.preserved.push(if !run.has_text {
+                                                PreservedChild::RawSpan((run.start, ev_end))
+                                            } else {
+                                                PreservedChild::WrappedRun { rpr: run.rpr, inner: run.non_text }
+                                            });
+                                        }
                                     }
                                     if run.has_text && !pb.seen_text_run {
                                         (pb.seen_text_run, pb.node.first_text_rpr) = (true, run.rpr);
                                     }
                                 }
-                                ParaChild::Raw(s) => pb.node.preserved.push(PreservedChild::RawSpan((s, ev_end))),
-                                ParaChild::Other(s, n) if pb.node.nested.len() > n => {
-                                    pb.node.preserved.push(PreservedChild::RawSpan((s, ev_end)));
+                                ParaChild::Raw { start, leading, .. } => {
+                                    if leading { pb.node.leading_anchors.push((start, ev_end)); }
+                                    else { pb.node.preserved.push(PreservedChild::RawSpan((start, ev_end))); }
+                                }
+                                ParaChild::Other { start, nested_before, .. } if pb.node.nested.len() > nested_before => {
+                                    pb.node.preserved.push(PreservedChild::RawSpan((start, ev_end)));
                                 }
                                 _ => {}
-                            },
-                            _ => {}
+                            }
                         }
                         pb.depth = pb.depth.saturating_sub(1);
                     }
@@ -639,21 +997,21 @@ fn parse_doc_tree<const FULL: bool>(xml: &[u8]) -> Result<DocTree, CoreError> {
         buf.clear();
     }
 
-    let (mut non_empty_texts, mut toc_indices, mut slot_to_idx) = (Vec::with_capacity(raw_texts.len()), BTreeSet::new(), vec![None; if FULL { raw_texts.len() } else { 0 }]);
+    let (mut non_empty_texts, mut toc_indices, mut slot_to_idx) = (Vec::with_capacity(raw_texts.len()), BTreeSet::new(), vec![None; if full { raw_texts.len() } else { 0 }]);
     let mut plain = BTreeSet::new();
     let mut aligned = true;
     for (slot, raw) in raw_texts.into_iter().enumerate() {
         let trimmed = raw.trim();
         if !trimmed.is_empty() {
             let idx = non_empty_texts.len();
-            if FULL { slot_to_idx[slot] = Some(idx); }
+            if full { slot_to_idx[slot] = Some(idx); }
             aligned &= !trimmed.contains(['\n', '\r']);
             if aligned && raw_plain[slot] && trimmed == raw { plain.insert(idx); }
             if raw_toc[slot] { toc_indices.insert(idx); }
             non_empty_texts.push(if trimmed.len() == raw.len() { raw } else { trimmed.to_string() });
         }
     }
-    if FULL { assign_non_empty_indices(&mut top_level_paras, &slot_to_idx); }
+    if full { assign_non_empty_indices(&mut top_level_paras, &slot_to_idx); }
     Ok(DocTree { body, top_level_paras, non_empty_texts, context: ParagraphContext { toc: toc_indices, plain: Some(plain) }, max_rev_id })
 }
 
@@ -684,7 +1042,7 @@ fn map_plan_to_xml_actions(non_empty_texts: &[String], orig_entries: Vec<OrigPar
 }
 
 fn patch_document_xml(xml: &[u8], tape: &DocumentTape, decisions: &[Decision], pending: PendingPolicy, author: Option<&str>) -> Result<Vec<u8>, CoreError> {
-    let tree = parse_doc_tree::<true>(xml)?;
+    let tree = parse_doc_tree(xml, true)?;
     if normalize(&tree.non_empty_texts.join("\n\n")) != tape.orig {
         return Err(CoreError::DocxXml("word/document.xml text does not match tape.orig".into()));
     }
@@ -725,18 +1083,32 @@ impl<'a> EmitCtx<'a> {
     }
 
     fn subtree_survives(&self, node: &ParaNode) -> bool {
-        node.non_empty_idx.is_some_and(|i| {
-            self.actions[i].final_text.is_some() || !self.actions[i].inserts_after.is_empty() || self.author.is_some()
-        }) || node.nested.iter().any(|c| self.subtree_survives(c))
+        !node.preserved.is_empty()
+            || !node.leading_anchors.is_empty()
+            || node.has_sect_pr
+            || node.non_empty_idx.is_some_and(|i| {
+                self.actions[i].final_text.is_some() || !self.actions[i].inserts_after.is_empty() || self.author.is_some()
+            })
+            || node.nested.iter().any(|c| self.subtree_survives(c))
     }
 
     fn emit_tracked(&mut self, out: &mut Vec<u8>, author_esc: &str, is_ins: bool, rpr: Option<&[u8]>, text: &str) {
-        let (op, tag) = if is_ins { ("ins", "w:t") } else { ("del", "w:delText") };
+        let (open_op, close_op, open_t, close_t): (&[u8], &[u8], &[u8], &[u8]) = if is_ins {
+            (b"<w:ins w:id=\"", b"</w:ins>", b"<w:t xml:space=\"preserve\">", b"</w:t>")
+        } else {
+            (b"<w:del w:id=\"", b"</w:del>", b"<w:delText xml:space=\"preserve\">", b"</w:delText>")
+        };
         let id = self.next_rev_id;
         self.next_rev_id += 1;
-        let _ = write!(out, r#"<w:{op} w:id="{id}" w:author="{author_esc}" w:date="{TRACKED_CHANGE_DATE}">"#);
-        emit_run(out, rpr, text, tag);
-        let _ = write!(out, "</w:{op}>");
+        out.extend_from_slice(open_op);
+        push_u64(out, id);
+        out.extend_from_slice(b"\" w:author=\"");
+        out.extend_from_slice(author_esc.as_bytes());
+        out.extend_from_slice(b"\" w:date=\"");
+        out.extend_from_slice(TRACKED_CHANGE_DATE.as_bytes());
+        out.extend_from_slice(b"\">");
+        emit_run(out, rpr, text, open_t, close_t);
+        out.extend_from_slice(close_op);
     }
 
     fn emit_span(&mut self, out: &mut Vec<u8>, (start, end): Span, nested: &[ParaNode], pending: &mut Option<&[String]>) {
@@ -760,16 +1132,21 @@ impl<'a> EmitCtx<'a> {
             return;
         };
         let act = &self.actions[idx];
-        let has_nested = !node.nested.is_empty();
-        let mut pending = (has_nested && !act.inserts_after.is_empty()).then_some(act.inserts_after.as_slice());
+        let mut pending = (!act.inserts_after.is_empty()).then_some(act.inserts_after.as_slice());
 
         if act.is_unchanged() {
             self.emit_span(out, node.outer, &node.nested, &mut pending);
-            if !has_nested { self.emit_new_paras(out, &act.inserts_after); }
+            if let Some(inserts) = pending.take() { self.emit_new_paras(out, inserts); }
             return;
         }
-        if act.final_text.is_none() && self.author.is_none() && !node.nested.iter().any(|c| self.subtree_survives(c)) {
-            if !act.inserts_after.is_empty() { self.emit_new_paras(out, &act.inserts_after); }
+        if act.final_text.is_none()
+            && self.author.is_none()
+            && node.preserved.is_empty()
+            && node.leading_anchors.is_empty()
+            && !node.has_sect_pr
+            && !node.nested.iter().any(|c| self.subtree_survives(c))
+        {
+            if let Some(inserts) = pending.take() { self.emit_new_paras(out, inserts); }
             else if node.in_table_cell { out.extend_from_slice(b"<w:p/>"); }
             return;
         }
@@ -781,16 +1158,16 @@ impl<'a> EmitCtx<'a> {
         match (&act.final_text, self.author) {
             (None, Some(author)) => self.emit_tracked(out, author, false, rpr, &act.orig_text),
             (None, None) => {}
-            (Some(ft), None) => emit_run(out, rpr, ft, "w:t"),
+            (Some(ft), None) => emit_run(out, rpr, ft, b"<w:t xml:space=\"preserve\">", b"</w:t>"),
             (Some(ft), Some(author)) => {
                 let mut cur = 0usize;
                 for d in extract_atomic_deltas(&act.orig_text, ft) {
-                    if d.rev_start > cur { emit_run(out, rpr, &ft[cur..d.rev_start], "w:t"); }
+                    if d.rev_start > cur { emit_run(out, rpr, &ft[cur..d.rev_start], b"<w:t xml:space=\"preserve\">", b"</w:t>"); }
                     if d.orig_end > d.orig_start { self.emit_tracked(out, author, false, rpr, &act.orig_text[d.orig_start..d.orig_end]); }
                     if d.rev_end > d.rev_start { self.emit_tracked(out, author, true, rpr, &ft[d.rev_start..d.rev_end]); }
                     cur = d.rev_end;
                 }
-                if cur < ft.len() { emit_run(out, rpr, &ft[cur..], "w:t"); }
+                if cur < ft.len() { emit_run(out, rpr, &ft[cur..], b"<w:t xml:space=\"preserve\">", b"</w:t>"); }
             }
         }
         for pc in &node.preserved {
@@ -805,20 +1182,20 @@ impl<'a> EmitCtx<'a> {
             }
         }
         out.extend_from_slice(&self.xml[node.inner.1..node.outer.1]);
-        if !has_nested { self.emit_new_paras(out, &act.inserts_after); }
+        if let Some(inserts) = pending.take() { self.emit_new_paras(out, inserts); }
     }
 
     fn emit_new_paras(&mut self, out: &mut Vec<u8>, texts: &[String]) {
         for text in texts {
             out.extend_from_slice(b"<w:p>");
             if let Some(author) = self.author { self.emit_tracked(out, author, true, None, text); }
-            else { emit_run(out, None, text, "w:t"); }
+            else { emit_run(out, None, text, b"<w:t xml:space=\"preserve\">", b"</w:t>"); }
             out.extend_from_slice(b"</w:p>");
         }
     }
 }
 
-fn emit_run(out: &mut Vec<u8>, rpr: Option<&[u8]>, text: &str, tag: &str) {
+fn emit_run(out: &mut Vec<u8>, rpr: Option<&[u8]>, text: &str, open_t: &[u8], close_t: &[u8]) {
     if text.is_empty() { return; }
     out.extend_from_slice(b"<w:r>");
     if let Some(r) = rpr { out.extend_from_slice(r); }
@@ -827,7 +1204,7 @@ fn emit_run(out: &mut Vec<u8>, rpr: Option<&[u8]>, text: &str, tag: &str) {
         for (j, seg) in part.split('\t').enumerate() {
             if j > 0 { out.extend_from_slice(b"<w:tab/>"); }
             for chunk in seg.split('\r').filter(|c| !c.is_empty()) {
-                let _ = write!(out, r#"<{tag} xml:space="preserve">"#);
+                out.extend_from_slice(open_t);
                 let (b, mut last) = (chunk.as_bytes(), 0);
                 for (k, &ch) in b.iter().enumerate() {
                     let rep: &[u8] = match ch { b'&' => b"&amp;", b'<' => b"&lt;", b'>' => b"&gt;", _ => continue };
@@ -836,7 +1213,7 @@ fn emit_run(out: &mut Vec<u8>, rpr: Option<&[u8]>, text: &str, tag: &str) {
                     last = k + 1;
                 }
                 out.extend_from_slice(&b[last..]);
-                let _ = write!(out, "</{tag}>");
+                out.extend_from_slice(close_t);
             }
         }
     }
@@ -847,6 +1224,9 @@ fn emit_run(out: &mut Vec<u8>, rpr: Option<&[u8]>, text: &str, tag: &str) {
 mod tests {
     use super::*;
     use crate::build_tape;
+    use std::io::{Cursor, Read, Write};
+    use zip::write::SimpleFileOptions;
+    use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
     fn make_docx(doc_xml: &str, extra_parts: &[(&str, &str)]) -> Vec<u8> {
         let mut buf = Cursor::new(Vec::new());
