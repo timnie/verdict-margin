@@ -687,6 +687,108 @@ fn zip_data_descriptors_comments_utf8_names_and_corrupt_archives_handled_cleanly
     assert!(matches!(extract_docx_text(&zip_bytes[..zip_bytes.len() - 10]), Err(ad_core::CoreError::DocxZip(_))));
 }
 
+#[test]
+fn zip_legacy_non_utf8_names_trailing_eocd_padding_and_deflate_size_check() {
+    let doc_xml = r#"<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>遗留编码样本412例。</w:t></w:r></w:p></w:body></w:document>"#;
+    let doc_bytes = doc_xml.as_bytes();
+    let legacy_media_name: &[u8] = b"word/media/imag\x82.png";
+    let media_orig = b"LEGACY-CP437-PNG-V1";
+    let media_rev = b"LEGACY-CP437-PNG-V2-EDITED";
+
+    let crc32 = |data: &[u8]| {
+        let mut crc = 0xFFFF_FFFFu32;
+        for &b in data {
+            crc ^= u32::from(b);
+            for _ in 0..8 {
+                crc = (crc >> 1) ^ (0xEDB8_8320 & (0u32.wrapping_sub(crc & 1)));
+            }
+        }
+        !crc
+    };
+    let build_legacy_zip = |media: &[u8], trailing_pad: &[u8]| {
+        let mut out = Vec::new();
+        let mut cd = Vec::new();
+        let push16 = |v: &mut Vec<u8>, x: u16| v.extend_from_slice(&x.to_le_bytes());
+        let push32 = |v: &mut Vec<u8>, x: u32| v.extend_from_slice(&x.to_le_bytes());
+        for (name, payload) in [(b"word/document.xml".as_slice(), doc_bytes), (legacy_media_name, media)] {
+            let off = out.len() as u32;
+            let c = crc32(payload);
+            let len = payload.len() as u32;
+            out.extend_from_slice(b"PK\x03\x04");
+            push16(&mut out, 20); push16(&mut out, 0); push16(&mut out, 0);
+            push16(&mut out, 0); push16(&mut out, 0);
+            push32(&mut out, c); push32(&mut out, len); push32(&mut out, len);
+            push16(&mut out, name.len() as u16); push16(&mut out, 0);
+            out.extend_from_slice(name);
+            out.extend_from_slice(payload);
+
+            cd.extend_from_slice(b"PK\x01\x02");
+            push16(&mut cd, 20); push16(&mut cd, 20); push16(&mut cd, 0); push16(&mut cd, 0);
+            push16(&mut cd, 0); push16(&mut cd, 0);
+            push32(&mut cd, c); push32(&mut cd, len); push32(&mut cd, len);
+            push16(&mut cd, name.len() as u16); push16(&mut cd, 0); push16(&mut cd, 0);
+            push16(&mut cd, 0); push16(&mut cd, 0); push32(&mut cd, 0); push32(&mut cd, off);
+            cd.extend_from_slice(name);
+        }
+        let cd_off = out.len() as u32;
+        out.extend_from_slice(&cd);
+        out.extend_from_slice(b"PK\x05\x06");
+        push16(&mut out, 0); push16(&mut out, 0);
+        push16(&mut out, 2); push16(&mut out, 2);
+        push32(&mut out, cd.len() as u32); push32(&mut out, cd_off);
+        push16(&mut out, 0);
+        out.extend_from_slice(trailing_pad);
+        out
+    };
+
+    // 1. Legacy CP437/GBK non-UTF-8 media name + 16 trailing NUL bytes after EOCD
+    let orig = build_legacy_zip(media_orig, &[0u8; 16]);
+    let rev = build_legacy_zip(media_rev, b"\x00\x00DLP-WRAPPER-TRAILER");
+    assert_eq!(extract_docx_text(&orig).unwrap(), "遗留编码样本412例。");
+
+    let diff_tape = audit_docx(&orig, &rev).unwrap();
+    assert_eq!(diff_tape.structural_changes.len(), 1);
+    assert_eq!(diff_tape.structural_changes[0].kind, StructuralPartKind::Media);
+
+    let edit_tape = audit_hybrid_docx_text(&orig, "遗留编码样本421例。").unwrap();
+    for patched in [
+        patch_docx_clean(&orig, &edit_tape, &[Decision::Accepted], PendingPolicy::Revised).unwrap(),
+        patch_docx_tracked(&orig, &edit_tape, &[Decision::Accepted], PendingPolicy::Revised, "Editor").unwrap(),
+    ] {
+        assert_eq!(extract_docx_text(&patched).unwrap(), "遗留编码样本421例。");
+        let mut archive = ZipArchive::new(Cursor::new(&patched)).expect("independent zip::ZipArchive must open patched legacy docx");
+        let mut found_raw_name = false;
+        for i in 0..archive.len() {
+            let mut f = archive.by_index(i).unwrap();
+            if f.name_raw() == legacy_media_name {
+                let mut data = Vec::new();
+                f.read_to_end(&mut data).unwrap();
+                assert_eq!(data, media_orig);
+                found_raw_name = true;
+            }
+        }
+        assert!(found_raw_name, "non-UTF-8 passthrough entry name bytes must be preserved verbatim");
+    }
+
+    // 2. Method 8 (DEFLATE) spoofed uncomp_size mismatch in Central Directory must be rejected cleanly
+    let mut deflated_docx = {
+        let mut cur = Cursor::new(Vec::new());
+        let mut zw = zip::ZipWriter::new(&mut cur);
+        let opts = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+        zw.start_file("word/document.xml", opts).unwrap();
+        std::io::Write::write_all(&mut zw, doc_bytes).unwrap();
+        zw.finish().unwrap();
+        cur.into_inner()
+    };
+    let cd_pos = deflated_docx.windows(4).rposition(|w| w == b"PK\x01\x02").unwrap();
+    let orig_uncomp = u32::from_le_bytes(deflated_docx[cd_pos + 24..cd_pos + 28].try_into().unwrap());
+    deflated_docx[cd_pos + 24..cd_pos + 28].copy_from_slice(&(orig_uncomp + 1).to_le_bytes());
+    assert!(
+        matches!(extract_docx_text(&deflated_docx), Err(ad_core::CoreError::DocxZip(_))),
+        "DEFLATE uncompressed size mismatch must return DocxZip error"
+    );
+}
+
 fn complex_phrase_strategy() -> impl Strategy<Value = String> {
     prop::sample::select(vec![
         "样本412例，结果可能相关[1]。".to_string(),

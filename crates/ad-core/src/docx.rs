@@ -47,7 +47,7 @@ fn read_u64(b: &[u8], off: usize) -> Result<u64, CoreError> {
 }
 
 struct ZipEntry<'a> {
-    name: &'a str,
+    name: &'a [u8],
     flags: u16,
     method: u16,
     mod_time: u16,
@@ -64,6 +64,29 @@ struct DocxZip<'a> {
     entries: Vec<ZipEntry<'a>>,
 }
 
+fn parse_eocd_cd(data: &[u8], eocd: usize) -> Result<(u64, usize, usize), CoreError> {
+    let mut cd_count = read_u16(data, eocd + 10)? as u64;
+    let mut cd_size = read_u32(data, eocd + 12)? as u64;
+    let mut cd_offset = read_u32(data, eocd + 16)? as u64;
+    if (cd_count == 0xFFFF || cd_size == 0xFFFF_FFFF || cd_offset == 0xFFFF_FFFF)
+        && eocd >= 20
+        && &data[eocd - 20..eocd - 16] == b"PK\x06\x07"
+    {
+        let z64 = usize::try_from(read_u64(data, eocd - 12)?).map_err(|_| zip_err_msg("invalid zip64 offset"))?;
+        if data.get(z64..z64 + 4) != Some(b"PK\x06\x06".as_slice()) || z64 + 56 > data.len() {
+            return Err(zip_err_msg("invalid zip64 end-of-central-directory"));
+        }
+        cd_count = read_u64(data, z64 + 32)?;
+        cd_size = read_u64(data, z64 + 40)?;
+        cd_offset = read_u64(data, z64 + 48)?;
+    }
+    let cd_start = usize::try_from(cd_offset).map_err(|_| zip_err_msg("invalid central directory offset"))?;
+    let cd_len = usize::try_from(cd_size).map_err(|_| zip_err_msg("invalid central directory size"))?;
+    let cd_end = cd_start.checked_add(cd_len).filter(|&e| e <= eocd)
+        .ok_or_else(|| zip_err_msg("central directory out of bounds"))?;
+    Ok((cd_count, cd_start, cd_end))
+}
+
 impl<'a> DocxZip<'a> {
     fn open(data: &'a [u8]) -> Result<Self, CoreError> {
         if data.len() < 22 { return Err(zip_err_msg("invalid zip archive")); }
@@ -71,28 +94,18 @@ impl<'a> DocxZip<'a> {
         let eocd = (min_pos..=data.len() - 22)
             .rev()
             .find(|&p| &data[p..p + 4] == b"PK\x05\x06" && read_u16(data, p + 20).ok() == Some((data.len() - p - 22) as u16))
+            .or_else(|| {
+                (min_pos..=data.len() - 22).rev().find(|&p| {
+                    if &data[p..p + 4] != b"PK\x05\x06" { return false; }
+                    let Ok(clen) = read_u16(data, p + 20) else { return false; };
+                    if p + 22 + clen as usize > data.len() { return false; }
+                    let Ok((count, start, end)) = parse_eocd_cd(data, p) else { return false; };
+                    (count == 0 && start == end) || data.get(start..start + 4) == Some(b"PK\x01\x02".as_slice())
+                })
+            })
             .ok_or_else(|| zip_err_msg("missing zip end-of-central-directory"))?;
 
-        let mut cd_count = read_u16(data, eocd + 10)? as u64;
-        let mut cd_size = read_u32(data, eocd + 12)? as u64;
-        let mut cd_offset = read_u32(data, eocd + 16)? as u64;
-        if (cd_count == 0xFFFF || cd_size == 0xFFFF_FFFF || cd_offset == 0xFFFF_FFFF)
-            && eocd >= 20
-            && &data[eocd - 20..eocd - 16] == b"PK\x06\x07"
-        {
-            let z64 = usize::try_from(read_u64(data, eocd - 12)?).map_err(|_| zip_err_msg("invalid zip64 offset"))?;
-            if data.get(z64..z64 + 4) != Some(b"PK\x06\x06".as_slice()) || z64 + 56 > data.len() {
-                return Err(zip_err_msg("invalid zip64 end-of-central-directory"));
-            }
-            cd_count = read_u64(data, z64 + 32)?;
-            cd_size = read_u64(data, z64 + 40)?;
-            cd_offset = read_u64(data, z64 + 48)?;
-        }
-
-        let cd_start = usize::try_from(cd_offset).map_err(|_| zip_err_msg("invalid central directory offset"))?;
-        let cd_len = usize::try_from(cd_size).map_err(|_| zip_err_msg("invalid central directory size"))?;
-        let cd_end = cd_start.checked_add(cd_len).filter(|&e| e <= data.len())
-            .ok_or_else(|| zip_err_msg("central directory out of bounds"))?;
+        let (cd_count, cd_start, cd_end) = parse_eocd_cd(data, eocd)?;
 
         let mut entries = Vec::with_capacity((cd_count as usize).min(256));
         let mut cur = cd_start;
@@ -117,7 +130,7 @@ impl<'a> DocxZip<'a> {
             let extra_start = name_start + name_len;
             let next_cur = extra_start + extra_len + comment_len;
             if next_cur > cd_end { return Err(zip_err_msg("central directory entry out of bounds")); }
-            let name = std::str::from_utf8(&data[name_start..extra_start]).map_err(|_| zip_err_msg("non-utf8 zip entry name"))?;
+            let name = &data[name_start..extra_start];
 
             if comp_size == 0xFFFF_FFFF || uncomp_size == 0xFFFF_FFFF || local_offset == 0xFFFF_FFFF {
                 let mut ex = extra_start;
@@ -144,7 +157,7 @@ impl<'a> DocxZip<'a> {
     }
 
     fn find(&self, name: &str) -> Option<&ZipEntry<'a>> {
-        self.entries.iter().find(|e| e.name == name)
+        self.entries.iter().find(|e| e.name == name.as_bytes())
     }
 
     fn payload(&self, entry: &ZipEntry<'a>) -> Result<&'a [u8], CoreError> {
@@ -169,16 +182,16 @@ impl<'a> DocxZip<'a> {
         }
         let raw = self.payload(entry)?;
         let out = match entry.method {
-            0 => {
-                if raw.len() as u64 != entry.uncomp_size { return Err(zip_err_msg("stored entry size mismatch")); }
-                raw.to_vec()
-            }
+            0 => raw.to_vec(),
             8 => miniz_oxide::inflate::decompress_to_vec_with_limit(raw, limit as usize).map_err(|e| match e.status {
                 miniz_oxide::inflate::TINFLStatus::HasMoreOutput => CoreError::DocxTooLarge { size: limit + 1, limit },
                 _ => zip_err_msg("corrupt deflate stream"),
             })?,
             _ => return Err(zip_err_msg("unsupported zip compression method")),
         };
+        if out.len() as u64 != entry.uncomp_size {
+            return Err(zip_err_msg("zip uncompressed size mismatch"));
+        }
         if crc32fast::hash(&out) != entry.crc32 {
             return Err(zip_err_msg("zip crc32 mismatch"));
         }
@@ -373,13 +386,14 @@ fn read_structure_side(archive: &DocxZip<'_>) -> Result<DocxStructureSide, CoreE
     let endnotes = read_notes("word/endnotes.xml", b"endnote")?;
     let (mut parts, mut headers_footers) = (BTreeMap::new(), BTreeMap::new());
     for entry in &archive.entries {
-        let Some(kind) = classify_non_body_part(entry.name) else { continue; };
+        let name = String::from_utf8_lossy(entry.name);
+        let Some(kind) = classify_non_body_part(&name) else { continue; };
         if kind == StructuralPartKind::HeaderFooter {
             let bytes = archive.read_entry(entry, MAX_DOCUMENT_XML_BYTES)?;
             let text = extract_part_lines_text(&bytes)?;
-            headers_footers.insert(entry.name.to_string(), (text, entry.uncomp_size, entry.crc32));
+            headers_footers.insert(name.into_owned(), (text, entry.uncomp_size, entry.crc32));
         } else {
-            parts.insert(entry.name.to_string(), (kind, entry.uncomp_size, entry.crc32));
+            parts.insert(name.into_owned(), (kind, entry.uncomp_size, entry.crc32));
         }
     }
     Ok(DocxStructureSide { footnotes, endnotes, headers_footers, parts })
@@ -515,18 +529,18 @@ fn patch_docx_zip(
     let mut cd = Vec::with_capacity(archive.entries.len() * 80);
     for entry in &archive.entries {
         let replacement = match entry.name {
-            "word/document.xml" => Some(patched_xml.as_slice()),
-            "word/footnotes.xml" => patched_fn.as_deref(),
-            "word/endnotes.xml" => patched_en.as_deref(),
-            name => patched_hf.get(name).map(Vec::as_slice),
+            b"word/document.xml" => Some(patched_xml.as_slice()),
+            b"word/footnotes.xml" => patched_fn.as_deref(),
+            b"word/endnotes.xml" => patched_en.as_deref(),
+            raw => std::str::from_utf8(raw).ok().and_then(|n| patched_hf.get(n)).map(Vec::as_slice),
         };
         let local_off = u32::try_from(out.len()).map_err(|_| zip_err_msg("output zip exceeds 4GiB"))?;
-        let name_bytes = entry.name.as_bytes();
+        let name_bytes = entry.name;
         let name_len = u16::try_from(name_bytes.len()).map_err(|_| zip_err_msg("zip entry name too long"))?;
         let owned;
         let (flags, method, crc, uncomp_len, payload): (u16, u16, u32, u32, &[u8]) = if let Some(bytes) = replacement {
             owned = miniz_oxide::deflate::compress_to_vec(bytes, 6);
-            let fl = if entry.name.is_ascii() { 0 } else { 0x0800 };
+            let fl = if name_bytes.is_ascii() { 0 } else { 0x0800 };
             let ulen = u32::try_from(bytes.len()).map_err(|_| zip_err_msg("entry exceeds 4GiB"))?;
             (fl, 8, crc32fast::hash(bytes), ulen, owned.as_slice())
         } else {
