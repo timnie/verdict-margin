@@ -7,85 +7,171 @@
 [![Rust + WebAssembly](https://img.shields.io/badge/Engine-Rust%20%2B%20WASM-orange.svg)](#architecture)
 [![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%7C%20%240%20Backend-2ea44f.svg)](SECURITY.md)
 
-> **Audit AI edits sentence by sentence, catch meaning drift before it lands, and write only what you explicitly approve back into Word.**
+> **Judgment must be able to accompany all your thoughts.**
 >
-> A **zero-backend, local-first (Rust + WebAssembly)** editorial audit workbench built for theses, research papers, policy briefs, and long-form `.docx` manuscripts.
+> AI can rewrite 50,000 words in a second. It won't defend a single falsified claim for you.
+
+Drop your original draft and the AI revision into a browser tab. A local Rust/WASM engine surfaces altered numbers, citations, causal upgrades, and scope leaps in under 14 milliseconds. You adjudicate right inside the manuscript (even splitting edits within the same sentence), and anything you do not explicitly approve stays in your original wording on export.
 
 <p>
-  <a href="https://timnie.github.io/verdict-margin/"><strong>Live Demo</strong></a> ·
-  <a href="https://timnie.github.io/verdict-margin/?demo=partial"><strong>Try Sub-Sentence Partial Adoption</strong></a> ·
-  <a href="https://timnie.github.io/verdict-margin/verdict-margin-offline.html"><strong>Download Standalone Offline HTML</strong></a> (save once, double-click air-gapped)
+  <a href="https://timnie.github.io/verdict-margin/"><strong>Open Live App</strong></a> ·
+  <a href="https://timnie.github.io/verdict-margin/?demo=partial"><strong>30-Second Sub-Sentence Demo</strong></a> ·
+  <a href="https://timnie.github.io/verdict-margin/verdict-margin-offline.html"><strong>Download Air-Gapped Single HTML</strong></a> ·
+  <a href="docs/PRODUCT_THINKING.md"><strong>Product &amp; Architecture Essay (zh-CN)</strong></a>
 </p>
 
+![Verdict Margin walkthrough showing sub-sentence partial adoption, Space original X-ray, and T focus mode](docs/demo-flow.gif)
+
+<details>
+<summary>View light and dark 2× Retina screenshots</summary>
+<br>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/workbench-dark.png">
   <source media="(prefers-color-scheme: light)" srcset="docs/workbench-light.png">
-  <img alt="Verdict Margin single-surface editorial workbench showing inline tracked changes and floating verdict card" src="docs/workbench-light.png" width="100%">
+  <img alt="Verdict Margin single-surface editorial workbench with collapsible risk rail, inline tracked changes, and floating verdict card" src="docs/workbench-light.png" width="100%">
 </picture>
-
----
-
-## Why Verdict Margin?
-
-When an AI edits a long manuscript, the highest-stakes failure is rarely a mangled paragraph — it is **a silent stowaway inside an otherwise helpful sentence**: fixing `68.4%` to `74.2%` while quietly upgrading a cautious *"insufficient to infer"* into *"sufficient to prove"*.
-
-| Capability | Word Compare / Track Changes | Google Docs Suggestions / ChatGPT Canvas | **Verdict Margin** |
-| :--- | :--- | :--- | :--- |
-| **Sub-sentence atomic partial adoption** | Paragraph-level or fragmented token chunks | Whole-block replacement only | **Adopt `74.2%` while keeping *"insufficient to infer"* in the same sentence** |
-| **SafeDefault on unreviewed edits** | Missed reviews silently slip through | Unrejected edits stay in the draft | **Unreviewed changes default to original text**; only provably equivalent typography auto-adopts |
-| **Semantic risk triage** | Flat document order, no semantic signals | No structured risk ranking | Local Rust engine flags **numbers, citations, causality, negation, scope, deletions, and AI clichés** |
-| **Privacy & infrastructure cost** | Desktop local | Cloud upload / account required | **100% in-browser Rust/WASM — zero uploads, zero accounts, $0 backend** |
-| **50,000-char `.docx` speed** | Multi-second and brittle on complex styles | Cloud latency / janky long docs | **13.6 ms full audit, 3.5 ms surgical OOXML write-back, < 9 ms per verdict** |
-| **Multi-round relapse memory** | None | AI re-introduces rejected phrasing next round | Local rulebook + cross-round relapse detection with 1-click cliché rollback |
-
----
-
-## Core Workflow
-
-1. **Import two drafts**: Drop original and AI-revised `.docx` / `.md` / `.txt` files, or paste directly.
-2. **Audit in place on a single manuscript sheet**:
-   - The collapsible left triage rail groups items into **Content Risks**, **AI Clichés** (with 1-click reject-all), and optional **Wording Polish** while keeping prose centered.
-   - A single lightweight verdict card appears beneath the active paragraph for **Keep Original**, **Adopt Edit**, **Select Fragments…** (sub-sentence partial adoption), or **Inline Edit**. Hold `Space` anywhere to X-ray the original text; press `T` to toggle focus mode.
-3. **Export WYSIWYG Word files**:
-   - What you read on screen matches the exported clean manuscript byte for byte (`SafeDefault` parity).
-   - Export a **clean `.docx` / `.md`**, **native Word Track Changes `.docx`**, **next-round AI feedback**, or reusable **`SKILL.md` / `CLAUDE.md` / `.cursorrules`** editing rules.
-
-<details>
-<summary>View sub-sentence partial adoption screenshot (click to expand)</summary>
-<br>
-<img alt="Sub-sentence partial adoption drawer previewing 74.2% adopted while keeping 尚不足以推断" src="docs/demo-partial-adopt.png" width="100%">
+<br><br>
+<img alt="Sub-sentence partial adoption drawer adopting 74.2% while keeping the cautious original qualifier" src="docs/demo-partial-adopt.png" width="100%">
 </details>
+
+---
+
+## Why Verdict Margin Exists
+
+When an LLM polishes a thesis chapter, research memo, or policy brief, it rarely mangles an entire paragraph. The real failure mode is smuggling a quiet mutation inside a helpful sentence: correcting `68.4%` to `74.2%` while upgrading *"do not establish"* into *"conclusively prove"*.
+
+Word Track Changes, Google Docs Suggestions, and ChatGPT Canvas share the same optimistic default: anything you forget to reject ships in the draft. Across 50,000 words, attention drops once, and an unverified claim leaves the desk with your name on the cover.
+
+Verdict Margin flips the polarity (**SafeDefault**). Unreviewed edits revert to your original text on export; only provably meaning-preserving typography (punctuation and whitespace normalization under plain-prose checks) auto-adopts. What you read on screen matches the exported `.docx` byte for byte: adopt `74.2%`, reject *"conclusively prove"*, and the surgical OOXML writer patches only that single span while leaving surrounding styles, tables, equations, and footnotes untouched.
+
+| Dimension | Word Compare / Track Changes | Google Docs Suggestions / ChatGPT Canvas | **Verdict Margin** |
+| :--- | :--- | :--- | :--- |
+| Sub-sentence splitting | Paragraph-level or fragmented token chunks | Whole-block replacement only | Adopt `74.2%` while keeping *"do not establish"* inside the same sentence |
+| Default when you miss an item | Missed edits slip into the final document | Unrejected edits remain in the draft | **SafeDefault**: unreviewed edits keep original text; only provably equivalent typography auto-adopts |
+| Semantic risk triage | Flat document order | No structured risk ranking | Local Rust engine prioritizes numbers, citations, causality, negation, scope leaps, deletions, and AI clichés |
+| Privacy & server footprint | Local desktop install | Cloud upload and account required | 100% in-browser Rust/WASM: zero uploads, zero accounts, `$0` backend |
+| 50,000-char `.docx` speed | Multi-second, brittle on complex XML | Cloud latency, sluggish long docs | **13.6 ms** full audit, **3.5 ms** OOXML write-back, **8.1 ms** per verdict click |
+| Cross-round relapse memory | None | Models re-introduce rejected phrasing next round | Local rulebook syncs to bound `SKILL.md` on rule updates and catches next-round relapses |
+
+---
+
+## Human-in-the-Loop × Skill Creator 2.0
+
+Anthropic's Skill Creator 2.0 reframed how humans work with models: stop treating every correction as a throwaway fix. Distill recurring human judgments into an inspectable, eval-tested `SKILL.md` that governs the next generation.
+
+Verdict Margin implements that exact loop for serious writing across `crates/ad-core/src/workspace.rs`, `web/src/dialogs.ts`, and `web/src/engine.ts`:
+
+```mermaid
+flowchart LR
+  A["AI Draft"] --> B["Local Rust/WASM Semantic Risk Triage"]
+  B --> C["In-Prose Adjudication (Sub-Sentence Split)"]
+  C --> D["Saved PersonalRulebook"]
+  D --> E["Sync to Bound SKILL.md / Export CLAUDE.md, .cursorrules"]
+  E --> F["Feed Next Round + Relapse Interception"]
+  F --> A
+```
+
+How the loop stays sharp instead of noisy:
+
+- A recurring cliché or phrasing graduates into `blocked_terms` only after you reject it at least twice and more often than you accept it. Marking an alert **False positive** decays its weight (`+2` accepts) and dismisses its anchor. Changing your mind in Round 2 subtracts only Round 2's vote (`record_round_diff`), leaving Round 1's memory intact.
+- Rejecting high-risk edits (dropped hedges, causal upgrades, scope leaps, substantial deletions) automatically pins the original claim to `pinned_boundaries` when the round is saved to rules, and you can select any passage to **Save as rule** immediately.
+- Open `⋯ -> Editing rules…` and click **Bind local SKILL.md** (using the browser File System Access API). Whenever rules update (clicking **Save round to rules**, advancing to the next round, marking **False positive** or **Save as rule**, or editing/importing in the rules dialog), the updated rulebook writes straight back to your bound `SKILL.md` on disk, ready for Claude Code, Cursor, or `ad-mcp`. You can also export `SKILL.md`, `CLAUDE.md`, or `.cursorrules` on demand.
+- If the next round paraphrases a rejected claim back into the same passage, the engine matches both verbatim spans and sentence anchors, pushing the relapse to the top of **Risks**.
+
+---
+
+## Three Ways to Start
+
+### 1. Feel it in 30 seconds (no files needed)
+
+Open the [sub-sentence partial adoption demo](https://timnie.github.io/verdict-margin/?demo=partial) and switch language to `EN` from the top-right `⋯` menu if your browser defaults to Chinese:
+
+1. The **Choose parts…** drawer opens automatically on the first sentence (if your browser starts in Chinese and you switch to `EN` in `⋯`, the English sample reloads collapsed, so click **Choose parts…** once). Check only `68.4% → 74.2%`, leave *"do not establish → conclusively prove"* unchecked, and confirm.
+2. Hold `Space` anywhere in the prose to X-ray the untouched original; release to return to your settled wording.
+3. Press `T` to collapse the triage rail into single-sheet focus mode.
+4. Click **Download final** to open the export confirmation dialog (remaining sample items stay original under SafeDefault) and export the finalized `.md` to verify the sentence matches what you see on screen.
+
+### 2. Run a 3-minute real Word loop
+
+Open the [live app](https://timnie.github.io/verdict-margin/) and drop your original and AI-revised `.docx` files (or `.md` / `.txt`, or pasted prose). Once inside the manuscript, your hands never need to leave the keyboard:
+
+| Key | Action | Key | Action |
+| :--- | :--- | :--- | :--- |
+| `R` / `−` | Keep original | `E` | Edit sentence inline |
+| `A` / `+` | Adopt edit | `Space` (hold) | X-ray original manuscript |
+| `J` / `K` or `↑` / `↓` | Step through pending / all changes | `T` | Toggle sidebar (focus mode) |
+| `Enter` | Open **Choose parts…** or focus verdict card | `Z` / `⌘Z` | Undo (`⇧⌘Z` redo) |
+| `⌘↵` / `Ctrl+↵` | Focus **Download final** | `?` / `Esc` | Shortcuts sheet / close drawer |
+
+When no unreviewed edits remain (neither risks/clichés nor pending kept wording) and no structural parts (footnotes, headers, media) changed, **Download final** writes a clean `.docx` in one click; otherwise it opens the export confirmation dialog first. Expand **More exports & next round** for native Word Track Changes (`*-tracked.docx`), next-round feedback Markdown, or **Start next round from this version** to lock your settled `.docx` as the Round 2 baseline.
+
+### 3. CLI, MCP Gatekeeper & Offline PWA
+
+#### Command-line audit (`ad-cli`)
+
+`ad-cli` handles any mix of `.docx`, `.md`, and `.txt` for terminal triage, CI pipelines, and scripted Word export:
+
+```sh
+# Audit a manuscript pair and print risk breakdown
+cargo run --release -p ad-cli -- fixtures/examples/en/long_original.txt fixtures/examples/en/long_revised.txt --locale en
+
+# Emit machine-readable JSON (tier1/tier2/tier3 counts and per-kind breakdown)
+cargo run --release -p ad-cli -- orig.docx revised.docx --locale en --json
+
+# Export SafeDefault clean Word or native Track Changes Word (requires .docx original)
+cargo run --release -p ad-cli -- orig.docx revised.docx \
+  --export-clean settled-clean.docx \
+  --export-tracked review-tracked.docx \
+  --author "Verdict Margin"
+```
+
+Full usage: `ad-cli <orig> <rev> [--repeat N] [--locale zh-CN|zh-TW|en] [--json] [--export-clean <path>] [--export-tracked <path>] [--author <name>]`.
+
+#### Proof-carrying MCP gatekeeper (`ad-mcp`)
+
+`ad-mcp` runs a JSON-RPC 2.0 MCP server over stdio (`protocolVersion: 2024-11-05`) so coding and writing agents have to clear your `SKILL.md` and Rust invariants before handing you a revision:
+
+```sh
+# Initialize ~/.verdict-margin/SKILL.md, run self-check, and print MCP config (--write updates ~/.cursor/mcp.json and ~/.claude.json)
+cargo run --release -p ad-mcp -- init --write
+```
+
+Exposed tools:
+
+- **`get_guardrails`** (`skill_md_path?`, `locale?`): loads `SKILL.md` (defaulting to `~/.verdict-margin/SKILL.md`) and returns the compiled anti-drift revision `contract`, `blocked_terms`, `pinned_boundaries`, and `rejected_claims_count`.
+- **`audit_revision`** (`orig`/`orig_path`, `rev`/`rev_path`, `skill_md_path?`, `attempt?`, `locale?`, `authorized_changes?`): hard-blocks AI clichés, defensive hedges, and previously rejected claims; blocks unverified Tier-1 semantic mutations unless backed by a verbatim `orig_quote` (>= 6 chars) verified in Rust against the real original text (`invalid_proofs` rejects fabricated quotes). Returns `REJECT_AND_REWRITE` while `attempt < 2`, then trips a circuit breaker (`circuit_breaker_triggered: true`, `PASS_TO_HUMAN_REVIEW`) at `attempt >= 2` so agents never spin forever.
+
+#### Air-gapped & offline installs
+
+Open the [hosted app](https://timnie.github.io/verdict-margin/) in Chrome, Edge, or Safari to install it as an offline PWA; its same-origin Service Worker caches the shell and WASM engine locally. For air-gapped machines, download [`verdict-margin-offline.html`](https://timnie.github.io/verdict-margin/verdict-margin-offline.html) (1.82 MB with the full Rust/WASM engine embedded), copy it over, and double-click to audit and export `.docx` directly over `file://`.
 
 ---
 
 ## Measured Performance & Quality Gates
 
-All metrics below are empirically reproduced by the repository's built-in benchmark and CI suites:
+Every number below comes from reproducible benchmark and CI suites in v0.3.0:
 
-- **Engine Throughput & Footprint** (`node web/tests/measure.mjs`, synthetic long `.docx` corpus):
-  - **50,000-char `.docx`**: **13.6 ms** steady median full audit (41.2 ms cold), **3.5 ms** surgical OOXML write-back, **7.1 ms** rule refresh.
-  - **100,000-char `.docx`**: **26.9 ms** steady median full audit, **6.3 ms** surgical OOXML write-back.
-  - **WASM & Offline Bundle**: `ad_wasm_bg.wasm` is **1,048.0 kB raw / 409.2 kB gzip** (**−21.0% raw / −20.0% gzip** vs initial release); the zero-dependency standalone `verdict-margin-offline.html` embeds the full Rust/WASM engine in **1,780.3 KiB** (`1.82 MB`).
-- **Frontend Footprint & Long-Doc Responsiveness** (live Chrome with virtualized sidebar & incremental proofsheet patching):
-  - Zero frontend frameworks (vanilla TypeScript + CSS): **93.0 kB gzip** initial app shell (`25.4 kB` HTML+CSS + `67.6 kB` JS).
-  - **50,000-char `.docx`**: **2,904** total DOM nodes (sidebar virtualized to 22 rows / 115 nodes), **78.6 ms** mount, **1.8 ms JS / 8.1 ms TaskDuration** p50 per verdict click.
-  - **100,000-char `.docx`**: **5,143** total DOM nodes (sidebar stays at 22 rows / 115 nodes), **69.6 ms** mount, **2.0 ms JS / 9.4 ms TaskDuration** p50 per verdict click (comfortably inside the 16 ms 60fps frame budget).
-- **Semantic Recall, Complex OOXML Fidelity & Zero-Leakage Gates** (enforced on every CI run):
-  - `holdout v1–v5` (**165** paired dangerous/benign contrasts, including 27 high-difficulty implicit paraphrases in v5): **100% recall (165/165), 0% false positives, 0 leaks**.
-  - `fact_relations.mjs` (900 structured fact-relation mutations): **900/900 intercepted, 0 leaks**.
-  - `score_eval.mjs` (80 bilingual zh-CN / en hard eval cases): **F1 = 100%, FPR = 0%**.
-  - `real_world_check.mjs` (31,798-char real-world long-doc noise check): **0.00 FP / 10k chars**, 4/4 slot pairing PASS.
-  - `preview_export_parity.mjs`: all 554 changes in the 50k `.docx` match byte for byte between UI preview and exported clean Word output.
-  - Complex OOXML torture suite (`crates/ad-core/tests/invariants/ooxml_complex.rs`, incl. 128-case `proptest`): nested/merged tables, pre-existing `w:ins`/`w:del` tracked changes, headers/footers/footnotes/endnotes, OMML math (`m:oMath`), `mc:AlternateContent` textboxes, legacy non-UTF-8 ZIP media names, and trailing EOCD padding — zero XML corruption; `web/tests/e2e.mjs` passes **14/14 scenarios with 0 console errors** (including a11y, WASM gzip ceiling, PWA/SW offline cache, and virtualized 80-item sidebar gates).
+| Gate / Benchmark | Measured Result | Command |
+| :--- | :--- | :--- |
+| 50,000-char `.docx` engine latency | **13.6 ms** warm median audit (41.2 ms cold), **3.5 ms** OOXML write-back, **7.1 ms** rule refresh | `node web/tests/measure.mjs` |
+| 100,000-char `.docx` engine latency | **26.9 ms** warm median audit, **6.3 ms** OOXML write-back | `node web/tests/measure.mjs` |
+| WASM & offline bundle footprint | `ad_wasm_bg.wasm` **1,048.0 kB raw / 409.2 kB gzip** (−21.0% / −20.0% vs initial build); standalone offline HTML **1,780.3 KiB (`1.82 MB`)** | `pnpm --dir web run build:offline` |
+| Frontend shell & 60fps long-doc UI | Zero runtime frameworks (**93.0 kB gzip** shell); 50k `.docx` **2,904** DOM nodes (sidebar virtualized to constant 22 rows / 115 nodes), verdict click p50 **1.8 ms JS / 8.1 ms TaskDuration** (100k: **2.0 ms / 9.4 ms**) | `pnpm --dir web run build` + `node web/tests/e2e.mjs` |
+| `holdout v1–v5` (165 paired cases) | **165/165 (100% recall), 0% false positives, 0 leaks** (including 27 implicit paraphrases in v5) | `node fixtures/eval/holdout.mjs [--v2..--v5]` |
+| Fact relations & bilingual evals | `fact_relations` **900/900 intercepted, 0 leaks**; `score_eval` (80 hard bilingual cases) **F1 = 100%, FPR = 0%**; 31,798-char real-world noise check **0.00 FP / 10k chars** | `fixtures/eval/{fact_relations,score_eval,real_world_check}.mjs` |
+| Preview/export parity & OOXML fidelity | All **554** changes in 50k `.docx` match byte for byte; 128-case `proptest` torture suite covers nested/merged tables, existing `w:ins`/`w:del`, headers/footers/footnotes, OMML math, textboxes, legacy non-UTF-8 ZIP media names with zero XML corruption; Chrome E2E **14/14 passing, 0 console errors** | `preview_export_parity.mjs` + `cargo test` + `web/tests/e2e.mjs` |
+
+For the full design rationale (why we deleted dual-pane diffs, frontend frameworks, and a backend, and how we bound deterministic local rules against optional external AI verification), read [docs/PRODUCT_THINKING.md](docs/PRODUCT_THINKING.md) (in Chinese) and the historical logs in [docs/architecture-measurements.md](docs/architecture-measurements.md).
 
 ---
 
-## Data & Privacy Boundary
+## Privacy & Verification Boundary
 
-Default review, diffing, local rule storage, and Word export execute **100% locally inside your browser** with no account, backend, or API key.
+Default auditing, diffing, rulebook persistence (local IndexedDB), and Word export run **100% on your device** without accounts, telemetry, or API keys.
 
-- Content leaves your browser only if you explicitly open the optional **Verify Meaning** (`复核原意`) tool and manually copy/paste into an external AI, or explicitly configure and send through **Advanced: Direct Model**. Before copying or sending, every included category is disclosed and the exact full payload is inspectable. External AI responses **never** auto-authorize writes into your exported manuscript.
-- See [SECURITY.md](SECURITY.md) for the full privacy and security model.
+- Text leaves your browser only when you deliberately open **Verify meaning** in the sidebar footer to copy selected `SubstantiveRewrite` excerpts manually, or explicitly fill and submit **Advanced: Direct API** (supporting DeepSeek, Gemini Flash, OpenAI, local Ollama, or a custom endpoint).
+- The exact payload is inspectable before copying or sending. Returned verdicts must match a SHA-256 batch token (`VM-BATCH`) and verbatim source quotes, and an external model's `faithful` label **never** auto-authorizes writing a revision into your exported draft.
+- Full security model and private disclosure channel: [SECURITY.md](SECURITY.md).
 
 ---
 
@@ -93,22 +179,23 @@ Default review, diffing, local rule storage, and Word export execute **100% loca
 
 ```text
 crates/
-├── ad-core/     # Pure Rust engine: paragraph/atomic alignment, fact-relation analysis, surgical OOXML/ZIP patching, SafeDefault merge
+├── ad-core/     # Pure Rust engine: paragraph/atomic alignment, fact-relation frames, zero-unsafe streaming ZIP/OOXML patcher, SafeDefault merge
 ├── ad-wasm/     # Browser WebAssembly bindings ($0 backend local compute)
-├── ad-cli/      # Command-line audit and export tool
-└── ad-mcp/      # Proof-carrying MCP gatekeeper server
+├── ad-cli/      # Command-line audit and .docx export utility
+└── ad-mcp/      # Proof-carrying MCP gatekeeper server for AI agents
 web/
-├── src/         # Zero-framework TypeScript workbench (single-surface prose sheet, virtualized triage rail, IndexedDB multi-tab lock)
-├── scripts/     # build_offline.mjs (zero-dependency single-file offline HTML bundler)
-└── tests/       # e2e.mjs (Chrome CDP end-to-end regression suite) and performance harnesses
-fixtures/eval/   # Bilingual eval, holdout v1–v5, noise stress test, and 50k .docx preview/export parity gates
+├── src/         # Zero-dependency TypeScript workbench (single-surface prose sheet, 22-row virtualized rail, IndexedDB cross-tab lock)
+├── public/      # Installable PWA manifest, same-origin Service Worker, SVG icon
+├── scripts/     # build_offline.mjs (zero-dependency single-file offline HTML packer)
+└── tests/       # e2e.mjs (14 Chrome CDP scenarios) and long-document performance harnesses
+fixtures/eval/   # holdout v1–v5, fact relations, bilingual evals, noise check, and 50k preview/export parity gates
 ```
 
 ---
 
 ## Local Build & Full Verification
 
-Prerequisites: Rust stable, Node.js 22, pnpm 10, and Chrome / Chromium (override path with `CHROME_BIN`).
+Prerequisites: Rust stable, Node.js 22, pnpm 10, and Chrome / Chromium (override with `CHROME_BIN`).
 
 ```sh
 rustup target add wasm32-unknown-unknown
@@ -123,7 +210,7 @@ pnpm --dir web run build:offline
 pnpm --dir web run preview -- --host 127.0.0.1 --port 4173
 ```
 
-Both the web app and single-file `verdict-margin-offline.html` emit to `web/dist/`. Pushing to `main` deploys automatically to [GitHub Pages](https://timnie.github.io/verdict-margin/) only after all CI verification gates pass.
+Both the web bundle and standalone `verdict-margin-offline.html` emit to `web/dist/`. Commits to `main` deploy automatically to [GitHub Pages](https://timnie.github.io/verdict-margin/) only after every CI verification gate turns green.
 
 ```sh
 # Full local verification gates (mirrors .github/workflows/ci.yml)
@@ -146,8 +233,8 @@ node web/tests/e2e.mjs
 
 ---
 
-## License, Baseline & Contributing
+## License, Baseline & Further Reading
 
-- **This repository (`timnie/verdict-margin`)** is fully open source under the [MIT License](LICENSE).
-- **[`timnie/acceptance-desk-public`](https://github.com/timnie/acceptance-desk-public)** is the read-only historical v1 baseline oracle kept solely for historical regression and benchmark comparisons.
-- See [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/SPEC.md](docs/SPEC.md), [CI Workflow](.github/workflows/ci.yml), and [SECURITY.md](SECURITY.md).
+- This repository (`timnie/verdict-margin`) is open source under the [MIT License](LICENSE).
+- [`timnie/acceptance-desk-public`](https://github.com/timnie/acceptance-desk-public) is the read-only v1 historical baseline oracle kept solely for regression and benchmark comparison.
+- Further reading: [Product & Architecture Essay (zh-CN)](docs/PRODUCT_THINKING.md) · [Living Spec](docs/SPEC.md) · [Architecture Measurements](docs/architecture-measurements.md) · [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CI Workflow](.github/workflows/ci.yml)
