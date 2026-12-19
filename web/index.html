@@ -5,7 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="color-scheme" content="light dark">
   <meta name="theme-color" id="meta-theme-color" content="#f8f6f2">
-  <meta name="description" content="Verdict Margin offline manuscript audit desk powered by Rust and WebAssembly.">
+  <meta name="description" content="Local-first manuscript audit desk powered by Rust and WebAssembly. Inspect AI revisions, revert semantic risks, and export Word-faithful drafts completely offline.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Verdict Margin">
+  <meta property="og:description" content="Local-first manuscript audit desk powered by Rust and WebAssembly. Inspect AI revisions, revert semantic risks, and export Word-faithful drafts completely offline.">
+  <meta property="og:url" content="https://timnie.github.io/verdict-margin/">
+  <meta property="og:image" content="https://timnie.github.io/verdict-margin/og-preview.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Verdict Margin workbench showing inline tracked changes and risk triage">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="Verdict Margin">
+  <meta name="twitter:description" content="Local-first manuscript audit desk powered by Rust and WebAssembly. Inspect AI revisions, revert semantic risks, and export Word-faithful drafts completely offline.">
+  <meta name="twitter:image" content="https://timnie.github.io/verdict-margin/og-preview.png">
+  <link rel="manifest" href="./manifest.webmanifest">
   <script>(function(){var t=null;try{t=localStorage.getItem('ad-theme');}catch(e){}var osDark=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches;var isDark=t==='dark'||(t!=='light'&&osDark);if(t==='light'||t==='dark'){var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=t;document.documentElement.dataset.theme=t;}var tc=document.getElementById('meta-theme-color');if(tc)tc.content=isDark?'#101114':'#f8f6f2';})();</script>
   <title>Verdict Margin</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cstyle%3E.bg%7Bfill:%23f8f6f2;stroke:%23e2dfd8%7D.ink%7Bstroke:%231c1b19%7D.rule%7Bstroke:%231c1b19;opacity:.28%7D.acc%7Bstroke:%23c2492a%7D@media(prefers-color-scheme:dark)%7B.bg%7Bfill:%231b1c20;stroke:%2331333a%7D.ink%7Bstroke:%23f2f0ec%7D.rule%7Bstroke:%23f2f0ec;opacity:.34%7D.acc%7Bstroke:%23e07659%7D%7D%3C/style%3E%3Crect class='bg' x='1' y='1' width='30' height='30' rx='7' stroke-width='1.2'/%3E%3Cpath class='ink' d='M6.5 10.5h9M6.5 16h9M6.5 21.5h6' fill='none' stroke-width='2' stroke-linecap='round'/%3E%3Cpath class='rule' d='M18.5 7.5v17' fill='none' stroke-width='1.5' stroke-linecap='round'/%3E%3Cpath class='acc' d='M21.2 16.2l1.9 2 3.1-4.5' fill='none' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
@@ -208,10 +221,10 @@
           <details class="struct-alerts" id="struct-alerts" hidden></details>
           <div class="margin-rail" id="margin-rail"></div>
           <div class="sidebar-foot" id="sidebar-foot">
-            <button type="button" class="sidebar-foot-link" id="scope-toggle-btn" hidden></button>
+            <button type="button" class="sidebar-foot-link" id="scope-toggle-btn" hidden>全部</button>
             <div class="sidebar-foot-right">
-              <button type="button" class="sidebar-foot-link" id="sniper-btn" hidden></button>
-              <button type="button" class="sidebar-foot-link" id="sniper-folded-btn" hidden></button>
+              <button type="button" class="sidebar-foot-link" id="sniper-btn" hidden>复核原意</button>
+              <button type="button" class="sidebar-foot-link" id="sniper-folded-btn" hidden>查看 AI 复核</button>
             </div>
           </div>
         </aside>

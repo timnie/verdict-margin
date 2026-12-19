@@ -1,0 +1,18 @@
+{
+  "name": "Verdict Margin",
+  "short_name": "Verdict Margin",
+  "description": "Local-first manuscript audit desk powered by Rust and WebAssembly.",
+  "display": "standalone",
+  "start_url": "./",
+  "scope": "./",
+  "background_color": "#f8f6f2",
+  "theme_color": "#f8f6f2",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

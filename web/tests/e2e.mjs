@@ -1,11 +1,14 @@
 // Unified E2E regression suite for the Verdict Margin workbench.
-// Covers: landing open-gallery interactive specimen & handoff, inline tracked-changes
-// textContent parity, partial-adopt safe-default Word export, Space X-ray after pointer
-// click, E zero-leak inline edit, T focus collapse + gliding pill alignment, sequential
-// sidebar auto-advance, 1-click AI slop batch revert + Undo, secondary menus/drawers HIG,
-// 390px mobile zero-overflow + drawer clearance, Peak-End completion finale, IndexedDB
-// persistence across reload, multi-tab conflict lock & sync, Reset/Clear confirmations,
-// and offline single-file HTML bundle verification — all with 0 console errors.
+// Covers: landing open-gallery interactive specimen & handoff, accessibility gates
+// (h1 === 1, unlabeledBtns === 0), WASM gzip size ceiling (<= 450 KiB), PWA & OpenGraph
+// dist assets + SW registration, inline tracked-changes textContent parity, partial-adopt
+// safe-default Word export, Space X-ray after pointer click, E zero-leak inline edit,
+// T focus collapse + gliding pill alignment, sequential sidebar auto-advance, 1-click AI
+// slop batch revert + Undo, secondary menus/drawers HIG, 390px mobile zero-overflow +
+// drawer clearance, Peak-End completion finale, IndexedDB persistence across reload,
+// multi-tab conflict lock & sync, Reset/Clear confirmations, virtualized sidebar DOM cap
+// (<= 40 rows on 80-item doc), and offline single-file HTML bundle verification — all
+// with 0 console errors.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -14,6 +17,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import { makeDocx } from './docx.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..', '..');
@@ -39,6 +43,8 @@ const MIME = {
   '.css': 'text/css; charset=utf-8',
   '.wasm': 'application/wasm',
   '.svg': 'image/svg+xml',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.png': 'image/png',
 };
 
 function startServer() {
@@ -109,6 +115,41 @@ async function waitForFile(dir, before, suffix) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// 0. Permanent build artifact gates: WASM gzip size ceiling & PWA/OpenGraph dist assets
+const WASM_GZIP_CEILING = 450 * 1024;
+const distAssetsDir = join(DIST, 'assets');
+const wasmFile = existsSync(distAssetsDir)
+  ? readdirSync(distAssetsDir).find((f) => /^ad_wasm_bg-.*\.wasm$/.test(f))
+  : undefined;
+assert.ok(wasmFile, `Missing ad_wasm_bg-*.wasm in ${distAssetsDir}`);
+const wasmGzipBytes = gzipSync(readFileSync(join(distAssetsDir, wasmFile))).length;
+assert.ok(
+  wasmGzipBytes <= WASM_GZIP_CEILING,
+  `WASM gzip size regression: ${wasmFile} is ${wasmGzipBytes} B (${(wasmGzipBytes / 1024).toFixed(1)} KiB), ceiling is ${WASM_GZIP_CEILING} B (450.0 KiB)`,
+);
+
+for (const asset of ['manifest.webmanifest', 'sw.js', 'og-preview.png', 'icon.svg']) {
+  assert.equal(existsSync(join(DIST, asset)), true, `Missing required PWA/social asset in web/dist/: ${asset}`);
+}
+const manifest = JSON.parse(readFileSync(join(DIST, 'manifest.webmanifest'), 'utf8'));
+assert.equal(manifest.name, 'Verdict Margin');
+assert.equal(manifest.short_name, 'Verdict Margin');
+assert.equal(manifest.display, 'standalone');
+assert.equal(manifest.start_url, './');
+assert.equal(manifest.scope, './');
+assert.ok(manifest.icons?.some((i) => i.src === './icon.svg' && i.type === 'image/svg+xml'), 'manifest must reference ./icon.svg');
+const iconSvg = readFileSync(join(DIST, 'icon.svg'), 'utf8');
+assert.ok(iconSvg.includes('<svg') && iconSvg.includes('viewBox="0 0 32 32"'), 'icon.svg must be a valid 32x32 SVG');
+const swSource = readFileSync(join(DIST, 'sw.js'), 'utf8');
+assert.ok(swSource.includes("addEventListener('fetch'") && swSource.includes('caches.open'), 'sw.js must implement fetch caching');
+const ogPng = readFileSync(join(DIST, 'og-preview.png'));
+assert.equal(ogPng.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', 'og-preview.png must be a valid PNG');
+assert.equal(ogPng.readUInt32BE(16), 1200, 'og-preview.png width must be 1200');
+assert.equal(ogPng.readUInt32BE(20), 630, 'og-preview.png height must be 630');
+const distHtml = readFileSync(join(DIST, 'index.html'), 'utf8');
+assert.ok(distHtml.includes('rel="manifest"'), 'web/dist/index.html must link manifest.webmanifest');
+assert.ok(distHtml.includes('property="og:image"') && distHtml.includes('name="twitter:card"'), 'web/dist/index.html must include OpenGraph & Twitter Card metadata');
+
 const { srv, url } = await startServer();
 const tmp = mkdtempSync(join(tmpdir(), 'vm-e2e-'));
 const dlDir = join(tmp, 'dl');
@@ -144,9 +185,11 @@ try {
   await cdp.send('Page.enable');
   await cdp.send('Runtime.enable');
   await cdp.send('DOM.enable');
+  await cdp.send('Log.enable');
   await cdp.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: dlDir });
   cdp.on('Runtime.exceptionThrown', (e) => errors.push(e.exceptionDetails?.text || 'exception'));
   cdp.on('Runtime.consoleAPICalled', (e) => { if (e.type === 'error') errors.push(JSON.stringify(e.args)); });
+  cdp.on('Log.entryAdded', (e) => { if (e.entry?.level === 'error') errors.push(`${e.entry.source || 'log'}: ${e.entry.text}`); });
 
   const evalJs = async (expr, client = cdp) => {
     const r = await client.send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
@@ -165,10 +208,44 @@ try {
     throw new Error('Timed out waiting for workbench boot');
   };
 
+  const checkA11y = async (label) => {
+    const res = await evalJs(`(() => {
+      const h1 = document.querySelectorAll('h1').length;
+      const unlabeled = [...document.querySelectorAll('button')].filter((b) => {
+        const name = (b.getAttribute('aria-label') || '').trim()
+          || (b.getAttribute('aria-labelledby') || '').trim()
+          || (b.textContent || '').trim();
+        return !name;
+      }).map((b) => b.id || b.className || b.outerHTML.slice(0, 60));
+      return { h1, unlabeledBtns: unlabeled.length, unlabeled };
+    })()`);
+    assert.equal(res.h1, 1, `${label}: expected h1 === 1, got ${res.h1}`);
+    assert.equal(res.unlabeledBtns, 0, `${label}: unlabeled buttons: ${res.unlabeled.join(', ')}`);
+  };
+
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   await cdp.send('Page.navigate', { url });
   await sleep(500);
   await waitReady();
+  await checkA11y('landing');
+  const swCheck = await evalJs(`(async () => {
+    if (!('serviceWorker' in navigator)) return { registered: false, cached: [] };
+    for (let i = 0; i < 40; i++) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg?.active?.scriptURL?.endsWith('/sw.js')) {
+        const keys = await caches.keys();
+        const vmKey = keys.find((k) => k.startsWith('verdict-margin-'));
+        const reqs = vmKey ? await (await caches.open(vmKey)).keys() : [];
+        return { registered: true, cached: reqs.map((r) => new URL(r.url).pathname) };
+      }
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return { registered: false, cached: [] };
+  })()`);
+  assert.equal(swCheck.registered, true, 'service worker ./sw.js must register and activate cleanly over HTTP');
+  assert.ok(swCheck.cached.some((p) => p.endsWith('/index.html')), `SW cache missing index.html: ${swCheck.cached.join(', ')}`);
+  assert.ok(swCheck.cached.some((p) => /\/assets\/index-.*\.js$/.test(p)), `SW cache missing entry JS: ${swCheck.cached.join(', ')}`);
+  assert.ok(swCheck.cached.some((p) => /\/assets\/ad_wasm_bg-.*\.wasm$/.test(p)), `SW cache missing WASM: ${swCheck.cached.join(', ')}`);
 
   // 1. Landing open-gallery specimen flip & partial handoff
   const landingCheck = await evalJs(`(() => {
@@ -238,6 +315,7 @@ try {
   assert.equal(s1.cardHasMiddot, false);
   assert.equal(s1.cardKeycaps, 0);
   assert.equal(s1.cardHasDefaultGray, false);
+  await checkA11y('workbench');
 
   // 3. Secondary menus & drawers HIG: filter alignment, mutual exclusion, Escape close, sniper empty disabled
   const sec = await evalJs(`(() => {
@@ -469,9 +547,53 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   await sleep(350);
   assert.equal(await evalJs(`!document.getElementById('landing-shell').hidden && document.getElementById('landing-resume').hidden`), true);
 
-  // 13. Offline single-file HTML bundle smoke test (when built)
+  // 13. Virtualized sidebar DOM cap on synthetic 80-item document (<= 40 .index-row nodes)
+  const synthCount = 80;
+  const synthOrigP = ['第四章 大规模样本核验'];
+  const synthRevP = ['第四章 大规模样本核验'];
+  for (let i = 1; i <= synthCount; i++) {
+    const pctOrig = (50 + (i % 30) + 0.4).toFixed(1);
+    const pctRev = (60 + (i % 30) + 0.9).toFixed(1);
+    synthOrigP.push(`第 ${i} 组实验纳入样本 ${100 + i} 名，达标率为 ${pctOrig}%，当前观测数据尚不足以推断直接因果关系。`);
+    synthRevP.push(`第 ${i} 组实验纳入样本 ${200 + i} 名，达标率为 ${pctRev}%，当前观测数据足以证明直接因果关系。`);
+  }
+  const synthOrigDocx = join(tmp, 'synth-orig.docx');
+  const synthRevDocx = join(tmp, 'synth-rev.docx');
+  makeDocx(synthOrigDocx, synthOrigP);
+  makeDocx(synthRevDocx, synthRevP);
+  const synthDoc = await cdp.send('DOM.getDocument', { depth: -1 });
+  const synthOrigIn = await cdp.send('DOM.querySelector', { nodeId: synthDoc.root.nodeId, selector: '#orig-file' });
+  const synthRevIn = await cdp.send('DOM.querySelector', { nodeId: synthDoc.root.nodeId, selector: '#rev-file' });
+  await cdp.send('DOM.setFileInputFiles', { nodeId: synthOrigIn.nodeId, files: [synthOrigDocx] });
+  await cdp.send('DOM.setFileInputFiles', { nodeId: synthRevIn.nodeId, files: [synthRevDocx] });
+  await sleep(400);
+  await evalJs(`document.getElementById('run-audit-btn').click()`);
+  await sleep(600);
+  const virtCheck = await evalJs(`(async () => {
+    const rail = document.getElementById('margin-rail');
+    const progress = document.getElementById('progress-stat')?.textContent || '';
+    const topRows = rail.querySelectorAll('.index-row');
+    const topDomCount = topRows.length;
+    const topFirstCid = Number(topRows[0]?.dataset.cid ?? -1);
+    rail.scrollTop = Math.floor(rail.scrollHeight / 2);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    await new Promise((r) => setTimeout(r, 80));
+    const midRows = rail.querySelectorAll('.index-row');
+    const midDomCount = midRows.length;
+    const midFirstCid = Number(midRows[0]?.dataset.cid ?? -1);
+    return { progress, topDomCount, topFirstCid, midDomCount, midFirstCid };
+  })()`);
+  const virtPending = Number((virtCheck.progress.match(/\d+/) || ['0'])[0]);
+  assert.ok(virtPending >= 60, `expected >= 60 pending items on synthetic doc, got "${virtCheck.progress}"`);
+  assert.ok(virtCheck.topDomCount > 0 && virtCheck.topDomCount <= 40, `virtualized top DOM count must be 1..40, got ${virtCheck.topDomCount}`);
+  assert.ok(virtCheck.midDomCount > 0 && virtCheck.midDomCount <= 40, `virtualized mid-scroll DOM count must be 1..40, got ${virtCheck.midDomCount}`);
+  assert.ok(virtCheck.midFirstCid > virtCheck.topFirstCid, `virtualized window did not advance on scroll (${virtCheck.topFirstCid} -> ${virtCheck.midFirstCid})`);
+
+  // 14. Offline single-file HTML bundle smoke test (when built)
   const offlinePath = join(DIST, 'verdict-margin-offline.html');
   if (existsSync(offlinePath)) {
+    const offlineHtml = readFileSync(offlinePath, 'utf8');
+    assert.equal(offlineHtml.includes('rel="manifest"'), false, 'offline bundle must strip manifest link for file:// cleanliness');
     await cdp.send('Page.navigate', { url: pathToFileURL(offlinePath).href });
     await sleep(600);
     await waitReady();
@@ -503,4 +625,4 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   }
   rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
-console.log('Verdict Margin E2E suite: PASS (13/13 scenarios, Word parity, multi-tab conflict, offline bundle, 0 console errors)');
+console.log(`Verdict Margin E2E suite: PASS (14/14 scenarios, a11y, WASM gzip ${(wasmGzipBytes / 1024).toFixed(1)} KiB <= 450 KiB, PWA/SW, virtualized 80-item sidebar, Word parity, multi-tab conflict, offline bundle, 0 console errors)`);

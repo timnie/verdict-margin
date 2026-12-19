@@ -1955,7 +1955,22 @@ function wireControls(): void {
   window.addEventListener('keyup', (e) => { if (e.code === 'Space' && !state.xrayPinned) setXray(false); });
 }
 
+function registerServiceWorker(): void {
+  if (
+    !import.meta.env.PROD
+    || !('serviceWorker' in navigator)
+    || location.protocol === 'file:'
+    || Boolean((window as { __AD_WASM_B64?: string }).__AD_WASM_B64)
+  ) return;
+  const reg = (): void => {
+    void navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
+  };
+  if (document.readyState === 'complete') reg();
+  else window.addEventListener('load', reg, { once: true });
+}
+
 void (async () => {
+  registerServiceWorker();
   const wasmPromise = ensureWasm();
   void loadSamplePair(state.locale);
   const dbPromise = Promise.all([

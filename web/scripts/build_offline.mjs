@@ -24,7 +24,9 @@ try {
   const js = readFileSync(join(assetsDir, jsFile), 'utf8').replaceAll('</script', '<\\/script');
   const wasmB64 = readFileSync(join(WEB, 'src', 'wasm', 'ad_wasm_bg.wasm')).toString('base64');
 
-  let packed = html.replace(/<script[^>]+src="[^"]+"[^>]*><\/script>/, '');
+  let packed = html
+    .replace(/<script[^>]+src="[^"]+"[^>]*><\/script>/, '')
+    .replace(/\s*<link[^>]+rel="manifest"[^>]*>/g, '');
   if (cssFile) {
     const css = readFileSync(join(assetsDir, cssFile), 'utf8').replaceAll('</style', '<\\/style');
     packed = packed.replace(/<link[^>]+rel="stylesheet"[^>]*>/, () => `<style>${css}</style>`);

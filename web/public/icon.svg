@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <style>
+    .bg{fill:#f8f6f2;stroke:#e2dfd8}
+    .ink{stroke:#1c1b19}
+    .rule{stroke:#1c1b19;opacity:.28}
+    .acc{stroke:#c2492a}
+    @media(prefers-color-scheme:dark){
+      .bg{fill:#1b1c20;stroke:#31333a}
+      .ink{stroke:#f2f0ec}
+      .rule{stroke:#f2f0ec;opacity:.34}
+      .acc{stroke:#e07659}
+    }
+  </style>
+  <rect class="bg" x="1" y="1" width="30" height="30" rx="7" stroke-width="1.2"/>
+  <path class="ink" d="M6.5 10.5h9M6.5 16h9M6.5 21.5h6" fill="none" stroke-width="2" stroke-linecap="round"/>
+  <path class="rule" d="M18.5 7.5v17" fill="none" stroke-width="1.5" stroke-linecap="round"/>
+  <path class="acc" d="M21.2 16.2l1.9 2 3.1-4.5" fill="none" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
