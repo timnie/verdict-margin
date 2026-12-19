@@ -24,3 +24,4 @@ export function makeDocx(dest, bodyText, footnoteText = null, styledParagraph = 
     rmSync(dir, { recursive: true, force: true });
   }
 }
+

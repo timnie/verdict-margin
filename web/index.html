@@ -25,7 +25,7 @@
         <path class="brand-mark-accent" d="M17 12.2l1.65 1.75 2.85-4.1" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"/>
       </svg>
       <div class="doc-title-pill" id="doc-title-pill">
-        <h1 class="doc-title" id="doc-title">Verdict Margin</h1>
+        <span class="doc-title" id="doc-title">Verdict Margin</span>
         <input type="text" class="doc-title-input" id="doc-title-input" hidden maxlength="120" autocomplete="off" spellcheck="false" data-i18n-aria="renameDocAria" aria-label="重命名文稿">
         <svg class="doc-title-edit-icon" id="doc-title-edit-icon" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden><path d="M11.2 2.8a1.55 1.55 0 0 1 2.2 2.2L6 12.4 2.75 13.25 3.6 10l7.6-7.2z"/></svg>
       </div>
@@ -160,7 +160,7 @@
               <div class="strip-box" id="strip-ai-box" hidden>
                 <p class="strip-preview" id="strip-ai-preview"></p>
                 <div class="btn-group">
-                  <button type="button" class="btn btn-subtle" id="strip-ai-wrap-btn"></button>
+                  <button type="button" class="btn btn-subtle" id="strip-ai-wrap-btn" aria-label="忽略疑似 AI 说明"></button>
                   <button type="button" class="btn btn-ghost" id="strip-ai-undo-btn" hidden data-i18n="stripAiUndo">撤销忽略</button>
                 </div>
               </div>
@@ -172,7 +172,7 @@
             <div class="sample-row" id="intake-sample-row" hidden>
               <button type="button" class="btn btn-ghost" id="intake-sample-btn" data-i18n="intakeTrySample">试用示例</button>
             </div>
-            <button type="button" class="btn btn-ghost" id="swap-files" hidden></button>
+            <button type="button" class="btn btn-ghost" id="swap-files" hidden aria-label="交换原稿与改稿"></button>
             <button type="button" class="btn btn-ghost landing-paste-btn" id="paste-toggle-btn" aria-expanded="false" data-i18n="pasteTextBtn">粘贴</button>
             <button type="button" class="btn btn-primary" tabindex="0" id="run-audit-btn">选择原稿</button>
           </div>
@@ -195,7 +195,7 @@
             <button type="button" class="seg-btn" data-cumul-mode="final" aria-pressed="true" data-i18n="cumulModeFinal">审定版</button>
             <button type="button" class="seg-btn" data-cumul-mode="raw" aria-pressed="false" data-i18n="cumulModeRaw">收到改稿</button>
           </div>
-          <button type="button" class="btn btn-subtle" id="cumul-return-btn"></button>
+          <button type="button" class="btn btn-subtle" id="cumul-return-btn" aria-label="返回本轮审阅"></button>
         </div>
       </div>
       <div class="workspace-grid" id="workspace-grid">
@@ -266,7 +266,7 @@
       <details class="sheet-disclosure" id="tier3-sweep-details">
         <summary class="sweep-summary" id="tier3-sweep-summary"></summary>
         <div class="sweep-list" id="tier3-sweep-list"></div>
-        <button tabindex="0" type="button" class="btn btn-subtle" id="sweep-adopt"></button>
+        <button tabindex="0" type="button" class="btn btn-subtle" id="sweep-adopt" aria-label="采用全部措辞修改"></button>
       </details>
       <div class="export-primary-row">
         <button tabindex="0" type="button" class="btn btn-primary" id="dl-clean-docx" data-i18n="dlFinalDocx">下载审定稿 (.docx)</button>
@@ -296,7 +296,7 @@
     </div>
     <form method="dialog" class="dialog-foot">
       <button type="submit" class="btn btn-subtle" value="cancel" id="confirm-cancel-btn" autofocus data-i18n="confirmCancelBtn">取消</button>
-      <button type="submit" class="btn btn-danger" value="confirm" id="confirm-ok-btn"></button>
+      <button type="submit" class="btn btn-danger" value="confirm" id="confirm-ok-btn" aria-label="确认操作"></button>
     </form>
   </dialog>
   <dialog id="rulebook-dialog" class="modal-dialog modal-export" closedby="any" aria-labelledby="rulebook-title">
@@ -341,7 +341,7 @@
         </details>
       </div>
       <div class="sniper-panel" id="sniper-panel-copy">
-        <button type="button" class="btn btn-primary sniper-copy-btn" id="sniper-copy-btn"></button>
+        <button type="button" class="btn btn-primary sniper-copy-btn" id="sniper-copy-btn" data-i18n="sniperCopyBatch">复制核查内容</button>
         <label class="sniper-reply-label" for="sniper-reply-text" data-i18n="sniperReplyLabel">粘贴 AI 的完整回复</label>
         <textarea id="sniper-reply-text" name="sniper_reply" class="text-input" rows="5"></textarea>
         <button type="button" class="btn btn-subtle" id="sniper-apply-btn" data-i18n="sniperApplyReply">查看复核结果</button>
