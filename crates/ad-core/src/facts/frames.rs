@@ -165,7 +165,21 @@ pub(super) fn time_change(a: &str, b: &str) -> Option<FactKind> {
     }
 }
 
-// Universal copular claims about a Chinese group:
+fn is_cn_population_group(group: &str) -> bool {
+    group.chars().count() >= 2
+        && !matches!(group, "前者" | "后者")
+        && (group.ends_with([
+            '者', '员', '生', '人', '户', '民', '师', '士', '众', '客', '徒', '童', '妇',
+        ]) || [
+            "样本", "人群", "群体", "对象", "被试", "受试", "病例", "队列", "实验组",
+            "对照组", "干预组", "观察组", "治疗组", "样本组", "受试组", "员工", "职工",
+            "社工", "护工", "义工", "专家", "学者",
+        ]
+        .iter()
+        .any(|s| group.ends_with(s)))
+}
+
+// Universal copular claims about a Chinese study/human population group:
 // "所有受访者都是学徒" / "受访者均为学徒" -> ("受访者", "学徒").
 fn cn_population(s: &str) -> Option<(&str, &str)> {
     let s = body(s);
@@ -200,9 +214,9 @@ fn cn_population(s: &str) -> Option<(&str, &str)> {
         };
         Some((group, cat))
     })?;
-    if group.chars().count() < 2
+    if !is_cn_population_group(group)
         || !(2..=8).contains(&category.chars().count())
-        || category.contains(['在', '把', '被', '将', '由', '从', '向', '对', '于'])
+        || category.contains(['把', '被', '将', '由', '从', '向', '对', '于'])
     {
         return None;
     }
@@ -863,42 +877,63 @@ fn slot<'a>(mut x: &'a str, mut y: &'a str) -> Option<(&'a str, &'a str)> {
     anchored.then_some((x, y))
 }
 
-// Intensity/severity change verbs and comparative adjectives in a shared slot.
-fn severity_pred(slot: &str, has_prefix: bool) -> Option<bool> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SeverityPole {
+    Valence(bool),     // false: improve | true: worsen, deteriorate, aggravate
+    Intensity(bool),   // false: weaken, diminish, lessen, recede, ease, lost strength | true: intensify, escalate, gained strength
+    AdverseLessen,     // abate, subside, slacken (presupposes adverse subject -> opposes worsening & intensifying)
+    Comparative(bool), // false: milder, less severe, less intense | true: worse, more severe, more intense
+}
+
+impl SeverityPole {
+    fn opposes(self, other: Self) -> bool {
+        use SeverityPole::*;
+        matches!(
+            (self, other),
+            (Valence(a), Valence(b))
+                | (Intensity(a), Intensity(b))
+                | (Comparative(a), Comparative(b))
+                if a != b
+        ) || matches!(
+            (self, other),
+            (AdverseLessen, Valence(true) | Intensity(true))
+                | (Valence(true) | Intensity(true), AdverseLessen)
+        )
+    }
+}
+
+// Keep valence ("improved" ↔ "worsened") separate from pure intensity ("weakened" ↔
+// "intensified") so positive/negative domain paraphrases ("economy weakened" → "economy
+// deteriorated", "improved accuracy" → "strengthened accuracy") do not cross-fire.
+fn severity_pred(slot: &str, has_prefix: bool) -> Option<SeverityPole> {
+    use SeverityPole::*;
     match slot {
-        "milder" | "less severe" | "less intense" => return Some(false),
-        "worse" | "more severe" | "more intense" => return Some(true),
+        "milder" | "less severe" | "less intense" => return Some(Comparative(false)),
+        "worse" | "more severe" | "more intense" => return Some(Comparative(true)),
         _ => {}
     }
     if !has_prefix {
         return None;
     }
     match slot {
-        "lost strength" | "loses strength" | "lose strength" => return Some(false),
-        "gained strength" | "gains strength" | "gain strength" => return Some(true),
+        "lost strength" | "loses strength" | "lose strength" => return Some(Intensity(false)),
+        "gained strength" | "gains strength" | "gain strength" => return Some(Intensity(true)),
         _ => {}
     }
-    if any_verb(
-        slot,
-        &[
-            "abate", "subside", "weaken", "improve", "ease", "lessen", "diminish", "recede",
-            "slacken",
-        ],
-    ) {
-        return Some(false);
+    if any_verb(slot, &["abate", "subside", "slacken"]) {
+        return Some(AdverseLessen);
     }
-    if any_verb(
-        slot,
-        &[
-            "worsen",
-            "intensify",
-            "deteriorate",
-            "escalate",
-            "aggravate",
-            "strengthen",
-        ],
-    ) {
-        return Some(true);
+    if any_verb(slot, &["improve"]) {
+        return Some(Valence(false));
+    }
+    if any_verb(slot, &["worsen", "deteriorate", "aggravate"]) {
+        return Some(Valence(true));
+    }
+    if any_verb(slot, &["weaken", "diminish", "lessen", "recede", "ease"]) {
+        return Some(Intensity(false));
+    }
+    if any_verb(slot, &["intensify", "escalate"]) {
+        return Some(Intensity(true));
     }
     None
 }
@@ -1032,7 +1067,7 @@ pub(super) fn contrast(a: &str, b: &str) -> Option<FactKind> {
         severity_pred(&xl, !prefix.is_empty()),
         severity_pred(&yl, !prefix.is_empty()),
     ) {
-        return (d1 != d2).then_some(Severity);
+        return d1.opposes(d2).then_some(Severity);
     }
     if let (Some(d1), Some(d2)) = (extremum_pred(&xl, prefix), extremum_pred(&yl, prefix)) {
         return (d1 != d2).then_some(Extremum);

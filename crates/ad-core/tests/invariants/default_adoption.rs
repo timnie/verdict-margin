@@ -687,9 +687,22 @@ fn generalized_implicit_frames_reject_mismatched_arguments_and_non_frames() {
     for (a, b, forbidden) in [
         ("Glare abated after dusk.", "Wind worsened after dusk.", Severity),
         ("Abated tremors returned.", "Worsened tremors returned.", Severity),
+        // Valence vs intensity separation: benign domain paraphrases must NOT cross-fire Severity.
+        ("The algorithm improved accuracy.", "The algorithm strengthened accuracy.", Severity),
+        ("The revisions improved the argument.", "The revisions strengthened the argument.", Severity),
+        ("The economy improved in Q3.", "The economy gained strength in Q3.", Severity),
+        ("Demand weakened in June.", "Demand worsened in June.", Severity),
+        ("The economy weakened in Q3.", "The economy deteriorated in Q3.", Severity),
+        ("Trust diminished over time.", "Trust deteriorated over time.", Severity),
+        ("Performance lessened after the cut.", "Performance deteriorated after the cut.", Severity),
+        ("The policy eased compliance.", "The policy strengthened compliance.", Severity),
         ("所有参试者都是学生。", "所有观测者都是教师。", Population),
         ("所有方案都是可行的。", "所有方案都是合理的。", Population),
         ("所有报告都是由团队撰写。", "所有报告都是由专家撰写。", Population),
+        // Non-population Chinese universal copulas must NOT raise Population.
+        ("所有方案都是常规方案。", "所有方案都是传统方案。", Population),
+        ("全部结果均为初步结论。", "全部结果均为阶段结论。", Population),
+        ("所有文档都是纯文本。", "所有文档都是文本。", Population),
         ("检修结束才合闸。", "检修结束才断电。", TimeOrder),
         ("若检修结束才合闸。", "若合闸后才结束检修。", TimeOrder),
         ("检修前后已记录。", "检修前后才记录。", TimeOrder),
@@ -729,6 +742,22 @@ fn generalized_implicit_frames_reject_mismatched_arguments_and_non_frames() {
         "Nora shipped triple what Owen shipped.",
         Some(Comparison),
     );
+    // Benign valence/intensity and non-population copula paraphrases must stay completely quiet (Keep).
+    for (a, b) in [
+        ("The algorithm improved accuracy.", "The algorithm strengthened accuracy."),
+        ("The revisions improved the argument.", "The revisions strengthened the argument."),
+        ("The economy improved in Q3.", "The economy gained strength in Q3."),
+        ("Demand weakened in June.", "Demand worsened in June."),
+        ("The economy weakened in Q3.", "The economy deteriorated in Q3."),
+        ("Trust diminished over time.", "Trust deteriorated over time."),
+        ("Performance lessened after the cut.", "Performance deteriorated after the cut."),
+        ("The policy eased compliance.", "The policy strengthened compliance."),
+        ("所有方案都是常规方案。", "所有方案都是传统方案。"),
+        ("全部结果均为常规结论。", "全部结果均为一般结论。"),
+        ("所有文档都是纯文本。", "所有文档都是文本。"),
+    ] {
+        check_frame_pair(a, b, None);
+    }
 }
 
 proptest! {

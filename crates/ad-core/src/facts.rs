@@ -286,7 +286,6 @@ fn reassigned(a: &str, b: &str, ac: Citations<'_>, bc: Citations<'_>) -> bool {
 
 fn population(s: &str) -> Option<&str> {
     for predicate in [
-        "均为",
         "对象为",
         "纳入",
         "适用于",
