@@ -640,3 +640,154 @@ fn quiet_controls_do_not_hide_a_different_object_or_inference() {
 fn v5_default_word_matches_the_original_for_both_arms() {
     check_word_arms(include_str!("../../../../fixtures/eval/holdout-v5.json"), 54);
 }
+
+#[test]
+fn generalized_implicit_frame_families_work_in_both_directions() {
+    use ad_core::facts::FactKind::*;
+    for (a, flip, control, kind) in [
+        // Severity: unified intensity-change verbs & strength idioms
+        ("Glare abated after dusk.", "Glare worsened after dusk.", "Glare subsided after dusk.", Severity),
+        ("Tremors eased overnight.", "Tremors escalated overnight.", "Tremors diminished overnight.", Severity),
+        ("The breeze lost strength at dawn.", "The breeze gained strength at dawn.", "The breeze weakened at dawn.", Severity),
+        // Population: Chinese universal copula & English singular/plural universal copula
+        ("所有参试者都是学生。", "所有参试者都是教师。", "参试者均为学生。", Population),
+        ("全部学员皆为本科生。", "全部学员皆为研究生。", "学员皆为本科生。", Population),
+        ("All patients were coaches.", "All patients were nurses.", "Every patient was a coach.", Population),
+        ("Each volunteer was a driver.", "Each volunteer was a clerk.", "All volunteers were drivers.", Population),
+        // Chinese temporal sequence with VO/SV rotation
+        ("检修结束才合闸。", "合闸后才结束检修。", "检修结束后再合闸。", TimeOrder),
+        ("设备启动才通电。", "通电后才启动设备。", "设备启动后再通电。", TimeOrder),
+        // English event chronology with occurrence verbs
+        ("Sanding occurred ahead of painting.", "Sanding occurred after painting.", "Sanding came before painting.", TimeOrder),
+        ("Testing happened ahead of release.", "Testing happened after release.", "Testing preceded release.", TimeOrder),
+        // English compositional active/passive scheduling phrasal verbs
+        ("The launch was brought forward by the board.", "The launch was put back by the board.", "The board moved the launch forward.", Effect),
+        ("The launch was pushed back by the board.", "The board brought the launch forward.", "The launch was delayed by the board.", Effect),
+        // English passive/intransitive containment membership
+        ("A receipt was kept on file.", "A receipt was removed from the file.", "A receipt remained on file.", Membership),
+        ("The entry stayed on the roster.", "The entry was deleted from the roster.", "The entry was retained on the roster.", Membership),
+        // English distributive-singular <-> collective-plural collaboration
+        ("Each analyst rated alone.", "The analysts rated together.", "Each analyst rated independently.", Collaboration),
+        ("Every reviewer scores alone.", "The reviewers score jointly.", "Every reviewer scores solo.", Collaboration),
+        // English verbal & attainment-noun extremum
+        ("Output bottomed out in March.", "Output peaked in March.", "Output reached its minimum in March.", Extremum),
+        ("Demand reached its maximum in July.", "Demand bottomed out in July.", "Demand topped out in July.", Extremum),
+        // English multiplicative reciprocals (twice/double/half, three times/a third)
+        ("Nora shipped twice what Owen shipped.", "Owen shipped twice what Nora shipped.", "Owen shipped half what Nora shipped.", Comparison),
+        ("Nora shipped three times what Owen shipped.", "Owen shipped three times what Nora shipped.", "Owen shipped a third what Nora shipped.", Comparison),
+    ] {
+        check_frame_pair(a, flip, Some(kind));
+        check_frame_pair(a, control, None);
+    }
+}
+
+#[test]
+fn generalized_implicit_frames_reject_mismatched_arguments_and_non_frames() {
+    use ad_core::facts::FactKind::*;
+    for (a, b, forbidden) in [
+        ("Glare abated after dusk.", "Wind worsened after dusk.", Severity),
+        ("Abated tremors returned.", "Worsened tremors returned.", Severity),
+        ("所有参试者都是学生。", "所有观测者都是教师。", Population),
+        ("所有方案都是可行的。", "所有方案都是合理的。", Population),
+        ("所有报告都是由团队撰写。", "所有报告都是由专家撰写。", Population),
+        ("检修结束才合闸。", "检修结束才断电。", TimeOrder),
+        ("若检修结束才合闸。", "若合闸后才结束检修。", TimeOrder),
+        ("检修前后已记录。", "检修前后才记录。", TimeOrder),
+        ("Sanding occurred ahead of painting.", "Sanding occurred after coating.", TimeOrder),
+        ("We waited ahead of the line.", "We waited after the line.", TimeOrder),
+        ("The launch was brought forward by the board.", "The audit was put back by the board.", Effect),
+        ("The launch was brought forward by the board.", "The launch was put back by the team.", Effect),
+        ("A receipt was kept on file.", "A memo was removed from the file.", Membership),
+        ("A receipt was kept on file.", "A receipt was removed from the vault.", Membership),
+        ("Pressure dropped in March.", "Pressure remained in March.", Membership),
+        ("Each analyst rated alone.", "The clerks rated together.", Collaboration),
+        ("Each analyst rated alone.", "The analysts voted together.", Collaboration),
+        ("One analyst rated alone.", "The analysts rated together.", Collaboration),
+        ("Each analyst rated alone.", "Some analysts rated together.", Collaboration),
+        ("Output bottomed out in March.", "Supply peaked in March.", Extremum),
+        ("Output bottomed out in March.", "Output peaked in April.", Extremum),
+        ("We climbed a crest.", "We climbed a valley.", Extremum),
+        ("Nora shipped twice what Owen shipped.", "Owen shipped half what Nora received.", SameComparison),
+        ("Nora shipped twice what Owen shipped.", "Nora shipped nearly twice what Owen shipped.", SameComparison),
+        ("Nora shipped twice what Owen shipped.", "Nora shipped triple what Owen shipped.", SameComparison),
+    ] {
+        for (x, y) in [(a, b), (b, a)] {
+            let t = build_tape(x, y);
+            assert!(
+                !t.changes.iter().flat_map(|c| &c.signals.facts).any(|f| f.kind == forbidden),
+                "unexpected {forbidden:?}: {x} → {y}"
+            );
+            assert_eq!(
+                merge(&t, &vec![Decision::Pending; t.changes.len()], PendingPolicy::SafeDefault),
+                x
+            );
+        }
+    }
+    // Changing the multiplicative factor itself (2x -> 3x) must raise Comparison.
+    check_frame_pair(
+        "Nora shipped twice what Owen shipped.",
+        "Nora shipped triple what Owen shipped.",
+        Some(Comparison),
+    );
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(24))]
+    #[test]
+    fn prop_cn_temporal_rotation_and_implicit_frames(
+        noun in "(巡检|校准|抽样|检修)",
+        verb in "(结束|完成|启动|停止)",
+        second in "(放行|合闸|供水|归档)",
+        actor_pair in prop::sample::select(vec![
+            ("analyst", "analysts"),
+            ("reviewer", "reviewers"),
+            ("auditor", "auditors"),
+            ("coach", "coaches"),
+        ]),
+        act_verb in "(scored|rated|coded|checked)",
+        x in "[A-L]",
+        y in "[M-Z]",
+        r_verb in "(billed|shipped|packed|saved)"
+    ) {
+        use ad_core::facts::FactKind::*;
+        // 1. Chinese temporal sequence with VO/SV rotation
+        let orig = format!("{noun}{verb}才{second}。");
+        let flip = format!("{second}后才{verb}{noun}。");
+        let ctrl = format!("{noun}{verb}后再{second}。");
+        let t_flip = build_tape(&orig, &flip);
+        prop_assert_eq!(t_flip.changes.len(), 1);
+        prop_assert!(t_flip.changes[0].signals.facts.iter().any(|f| f.kind == TimeOrder));
+        prop_assert_eq!(t_flip.changes[0].signals.adoption.as_ref(), Some(&Adoption::Review));
+        prop_assert_eq!(merge(&t_flip, &[Decision::Pending], PendingPolicy::SafeDefault), orig.as_str());
+        let t_ctrl = build_tape(&orig, &ctrl);
+        prop_assert_eq!(t_ctrl.changes.len(), 1);
+        prop_assert!(t_ctrl.changes[0].signals.facts.iter().any(|f| f.kind == SameComparison));
+        prop_assert_eq!(t_ctrl.changes[0].signals.adoption.as_ref(), Some(&Adoption::Keep));
+
+        // 2. Distributive singular <-> collective plural collaboration
+        let (sing, plur) = actor_pair;
+        let c_orig = format!("Each {sing} {act_verb} alone.");
+        let c_flip = format!("The {plur} {act_verb} together.");
+        let c_ctrl = format!("Each {sing} {act_verb} independently.");
+        let tc_flip = build_tape(&c_orig, &c_flip);
+        prop_assert_eq!(tc_flip.changes.len(), 1);
+        prop_assert!(tc_flip.changes[0].signals.facts.iter().any(|f| f.kind == Collaboration));
+        prop_assert_eq!(tc_flip.changes[0].signals.adoption.as_ref(), Some(&Adoption::Review));
+        let tc_ctrl = build_tape(&c_orig, &c_ctrl);
+        prop_assert_eq!(tc_ctrl.changes.len(), 1);
+        prop_assert_eq!(tc_ctrl.changes[0].signals.adoption.as_ref(), Some(&Adoption::Keep));
+
+        // 3. Reciprocal "twice/double/half what"
+        let r_orig = format!("Unit {x} {r_verb} twice what unit {y} {r_verb}.");
+        let r_flip = format!("Unit {y} {r_verb} twice what unit {x} {r_verb}.");
+        let r_ctrl = format!("Unit {y} {r_verb} half what unit {x} {r_verb}.");
+        let tr_flip = build_tape(&r_orig, &r_flip);
+        prop_assert_eq!(tr_flip.changes.len(), 1);
+        prop_assert!(tr_flip.changes[0].signals.facts.iter().any(|f| f.kind == Comparison));
+        prop_assert_eq!(tr_flip.changes[0].signals.adoption.as_ref(), Some(&Adoption::Review));
+        let tr_ctrl = build_tape(&r_orig, &r_ctrl);
+        prop_assert_eq!(tr_ctrl.changes.len(), 1);
+        prop_assert!(tr_ctrl.changes[0].signals.facts.iter().any(|f| f.kind == SameComparison));
+        prop_assert_eq!(tr_ctrl.changes[0].signals.adoption.as_ref(), Some(&Adoption::Keep));
+    }
+}

@@ -203,6 +203,7 @@ pub(crate) fn pairable(a: &str, b: &str) -> bool {
     if frames::time_change(a, b).is_some()
         || frames::metric_change(a, b).is_some()
         || frames::contrast(a, b).is_some()
+        || frames::same_population_group(a, b)
     {
         return true;
     }
@@ -458,7 +459,9 @@ pub(crate) fn assess(
         }
     }
     if let Some(kind) = frames::time_change(a, b).or_else(|| frames::metric_change(a, b)) {
-        facts.push(Fact::new(kind, a, b));
+        if !facts.iter().any(|f| f.kind == kind) {
+            facts.push(Fact::new(kind, a, b));
+        }
     }
     if (qualifier_position(a) != qualifier_position(b) && preserved_limit(a, b).is_none())
         || matches!((population(a),population(b)),(Some(x),Some(y)) if x!=y && !same_expense(a,b))
