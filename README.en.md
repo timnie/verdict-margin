@@ -18,7 +18,7 @@
 
   <p>
     <strong>Judgment must be able to accompany all your thoughts.</strong><br>
-    AI can rewrite 50,000 words in a second. It won't defend a single falsified claim for you.
+    AI can rewrite a chapter in seconds. It won't defend a single falsified claim for you.
   </p>
 
   <p>
@@ -51,11 +51,11 @@ Verdict Margin is a local-first manuscript audit and Word revision workbench tha
 
 ## SafeDefault and Sub-Sentence Partial Adoption
 
-When an LLM polishes a thesis chapter, research memo, or policy brief, the highest-risk errors appear inside otherwise useful sentences: updating `68.4%` to `74.2%` while quietly turning *"do not establish"* into *"conclusively prove"*.
+When an LLM polishes a thesis chapter, research memo, or policy brief, useful edits and risky rewrites often land inside the same sentence: updating `68.4%` to `74.2%` while turning *"do not establish"* into *"conclusively prove"*.
 
 Word Track Changes, Google Docs Suggestions, and ChatGPT Canvas share an optimistic default: any edit you forget to reject ships in the draft. Across 50,000 words, one lapse in attention puts an unverified claim under your name.
 
-Verdict Margin reverses that polarity (**SafeDefault**). Unreviewed edits revert to your original text on export; only provably meaning-preserving typography (punctuation and whitespace normalization under plain-prose checks) auto-adopts. On-screen prose matches the exported `.docx` byte for byte: adopt `74.2%`, reject *"conclusively prove"*, and the surgical OOXML writer patches only that single span while leaving surrounding styles, tables, equations, and footnotes intact.
+**SafeDefault** reverses the default: unreviewed edits revert to your original text on export, and only provably meaning-preserving typography (punctuation and whitespace normalization under plain-prose checks) auto-adopts. On-screen prose matches the exported `.docx` byte for byte: adopt `74.2%`, reject *"conclusively prove"*, and the targeted OOXML writer patches only that single span while leaving surrounding styles, tables, equations, and footnotes intact.
 
 | Dimension | Word Compare / Track Changes | Google Docs Suggestions / ChatGPT Canvas | **Verdict Margin** |
 | :--- | :--- | :--- | :--- |
@@ -70,7 +70,7 @@ Verdict Margin reverses that polarity (**SafeDefault**). Unreviewed edits revert
 
 ## Human-in-the-Loop and Skill Creator 2.0
 
-Anthropic's Skill Creator 2.0 established a clear pattern for model supervision: distill recurring human corrections into an inspectable, eval-tested `SKILL.md` that governs the next generation.
+Following Anthropic's Skill Creator 2.0 workflow, recurring review decisions are written into a readable, inspectable `SKILL.md` that the next editing pass reads directly.
 
 Verdict Margin implements this workflow for long-form writing across `crates/ad-core/src/workspace.rs`, `web/src/dialogs.ts`, and `web/src/engine.ts`:
 
@@ -164,7 +164,7 @@ cargo run --release -p ad-mcp -- init --write
 
 #### Air-gapped and offline installs
 
-Open the [hosted app](https://timnie.github.io/verdict-margin/) in Chrome, Edge, or Safari to install it as an offline PWA; its same-origin Service Worker caches the shell and WASM engine locally. For air-gapped machines, download [`verdict-margin-offline.html`](https://timnie.github.io/verdict-margin/verdict-margin-offline.html) (1.82 MB with the full Rust/WASM engine embedded), copy it over, and double-click to audit and export `.docx` directly over `file://`.
+Open the [hosted app](https://timnie.github.io/verdict-margin/) in Chrome, Edge, or Safari to install it as an offline PWA; its same-origin Service Worker caches the shell and WASM engine locally. For air-gapped machines, download [`verdict-margin-offline.html`](https://timnie.github.io/verdict-margin/verdict-margin-offline.html) (1.86 MB with the full Rust/WASM engine embedded), copy it over, and double-click to audit and export `.docx` directly over `file://`.
 
 ---
 
@@ -176,13 +176,13 @@ Open the [hosted app](https://timnie.github.io/verdict-margin/) in Chrome, Edge,
   <img alt="Verdict Margin 50k-char docx empirical performance and quality gates chart" src="docs/benchmarks-en-light.svg" width="100%">
 </picture>
 
-Every number below comes from reproducible benchmark and CI suites in v0.3.0:
+Every number below comes from reproducible benchmark and CI suites in this repository:
 
 | Gate / Benchmark | Measured Result | Command |
 | :--- | :--- | :--- |
 | 50,000-char `.docx` engine latency | **13.6 ms** warm median audit (41.2 ms cold), **3.5 ms** OOXML write-back, **7.1 ms** rule refresh | `node web/tests/measure.mjs` |
 | 100,000-char `.docx` engine latency | **26.9 ms** warm median audit, **6.3 ms** OOXML write-back | `node web/tests/measure.mjs` |
-| WASM & offline bundle footprint | `ad_wasm_bg.wasm` **1,048.0 kB raw / 409.2 kB gzip** (−21.0% / −20.0% vs initial build); standalone offline HTML **1,780.3 KiB (`1.82 MB`)** | `pnpm --dir web run build:offline` |
+| WASM & offline bundle footprint | `ad_wasm_bg.wasm` **1,048.0 kB raw / 409.3 kB gzip (399.7 KiB)** (−21.0% / −20.0% vs initial build); standalone offline HTML **1,816.2 KiB (`1.86 MB`)** | `pnpm --dir web run build:offline` |
 | Frontend shell & 60fps long-doc UI | Zero runtime frameworks (**93.0 kB gzip** shell); 50k `.docx` **2,904** DOM nodes (sidebar virtualized to constant 22 rows / 115 nodes), verdict click p50 **1.8 ms JS / 8.1 ms TaskDuration** (100k: **2.0 ms / 9.4 ms**) | `pnpm --dir web run build` + `node web/tests/e2e.mjs` |
 | `holdout v1–v5` (165 paired cases) | **165/165 (100% recall), 0% false positives, 0 leaks** (including 27 implicit paraphrases in v5) | `node fixtures/eval/holdout.mjs [--v2..--v5]` |
 | Fact relations & bilingual evals | `fact_relations` **900/900 intercepted, 0 leaks**; `score_eval` (80 hard bilingual cases) **F1 = 100%, FPR = 0%**; 31,798-char real-world noise check **0.00 FP / 10k chars** | `fixtures/eval/{fact_relations,score_eval,real_world_check}.mjs` |

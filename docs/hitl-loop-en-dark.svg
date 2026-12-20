@@ -28,7 +28,7 @@
   <g transform="translate(600, 174)">
     <rect x="0" y="0" width="224" height="72" rx="8" fill="#131820" stroke="#30363d" stroke-width="1"/>
     <text x="16" y="30" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13.5" font-weight="600" fill="#eef1f4">Personal Rulebook</text>
-    <text x="16" y="51" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12" fill="#9aa4b2">record_round_diff boundaries</text>
+    <text x="16" y="51" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12" fill="#9aa4b2">record_round_diff pins boundaries</text>
   </g>
   <g transform="translate(328, 174)">
     <rect x="0" y="0" width="224" height="72" rx="8" fill="#131820" stroke="#30363d" stroke-width="1"/>

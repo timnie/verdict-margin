@@ -18,7 +18,7 @@
 
   <p>
     <strong>审定，必然能够伴随你的一切想法。</strong><br>
-    AI 一秒能替你改完五万字，却不会替你承担一个被改错的结论。
+    AI 几秒就能改完一章，却不会替你承担一个被改错的结论。
   </p>
 
   <p>
@@ -51,11 +51,11 @@ Verdict Margin 是一款运行在浏览器本机的长文审稿与 Word 修订�
 
 ## SafeDefault 与句内拆选
 
-用大模型润色论文、研报或政策稿时，真正高危的错误往往藏在顺手的改写里：同一句话中，前半句帮你把 `68.4%` 订正成 `74.2%`，后半句把谨慎的「尚不足以推断」悄悄换成「足以证明」。
+用大模型润色论文、研报或政策稿时，常见的高危情况是同一句话混入两种修改：前半句把 `68.4%` 订正成 `74.2%`，后半句把谨慎的「尚不足以推断」改成了「足以证明」。
 
 Word 修订、Google Docs 建议和 ChatGPT Canvas 都默认乐观放行：只要你没点拒绝，改动就留在稿子里。五万字审下来，漏看一处，被改错的结论就会签着你的名字发出去。
 
-Verdict Margin 将默认方向反转，称为 **SafeDefault**。除了引擎严格证明语义等价的排版调整（标点与空白规范化），所有未审改动在导出时一律留回原文。页面上看到的文字与导出的 `.docx` 逐字节一致：在同一句话里勾选 `74.2%`、退回「足以证明」，Word XML 手术回写器只修改那一个词，周围样式、表格、公式和脚注保持原样。
+Verdict Margin 默认不自动放行未审改动（**SafeDefault**）。除了引擎严格证明语义等价的排版调整（标点与空白规范化），所有未审改动在导出时一律留回原文。页面上看到的文字与导出的 `.docx` 逐字节一致：在同一句话里勾选 `74.2%`、退回「足以证明」，按改动区间回写 Word XML，只修改那一个词，周围样式、表格、公式和脚注保持原样。
 
 | 对比维度 | Word 比较 / 修订 | Google Docs 建议 / ChatGPT Canvas | **Verdict Margin** |
 | :--- | :--- | :--- | :--- |
@@ -63,14 +63,14 @@ Verdict Margin 将默认方向反转，称为 **SafeDefault**。除了引擎严�
 | 漏审时的默认结果 | 漏审容易混进终稿 | 未点拒绝即写入稿件 | **SafeDefault**：未确认一律保留原文，仅等价排版自动采纳 |
 | 语义风险识别 | 按文档顺序平铺 | 无结构化风险分级 | 本地 Rust 引擎优先标出数字、引文、因果、否定、范围、删减与 AI 套话 |
 | 隐私与服务器依赖 | 本地桌面软件 | 稿件需上传云端 / 登录账号 | 100% 浏览器本机 Rust/WASM，零上传、零账号、`$0` 后端 |
-| 五万字 `.docx` 速度 | 数秒且易碰坏样式 | 云端延迟，长文易卡顿 | 全稿分析 **13.6 ms**，Word XML 手术回写 **3.5 ms**，单次点击 **8.1 ms** |
+| 五万字 `.docx` 速度 | 数秒且易碰坏样式 | 云端延迟，长文易卡顿 | 全稿分析 **13.6 ms**，Word XML 局部回写 **3.5 ms**，单次点击 **8.1 ms** |
 | 跨轮防复发 | 无记忆 | 下轮常把退回的措辞改回来 | 规则记入本地规则本，更新时写回绑定的 `SKILL.md` 并拦截下轮复发 |
 
 ---
 
 ## Human-in-the-Loop 与 Skill Creator 2.0
 
-Anthropic 在 Skill Creator 2.0 中确立了一套工程方法：把人类反复出现的纠错判断蒸馏成一份可读、可检查、可评测的 `SKILL.md`，在下一轮生成时直接约束模型输出。
+借鉴 Anthropic Skill Creator 2.0 的思路，把审稿中重复出现的判断写成一份可读、可核对的 `SKILL.md`，下一轮改稿直接读取。
 
 Verdict Margin 在长文审稿中完整实现了这套机制，核心代码位于 `crates/ad-core/src/workspace.rs`、`web/src/dialogs.ts` 和 `web/src/engine.ts`：
 
@@ -80,10 +80,10 @@ Verdict Margin 在长文审稿中完整实现了这套机制，核心代码位�
   <img alt="Verdict Margin Human-in-the-Loop 与 Anthropic Skill Creator 2.0 双循环架构图" src="docs/hitl-loop-zh-light.svg" width="100%">
 </picture>
 
-- 同一类 AI 套话或表述被退回满 2 次，且退回次数高于采纳次数，才会升格为拦截词条；某处点击「标为误报」会反向衰减权重。第二轮里临时改主意撤销裁决，只扣除第二轮那一票，保留第一轮的记忆。
+- 同一类 AI 套话或表述被退回满 2 次，且退回次数高于采纳次数，才会升格为拦截词条；某处点击「标为误报」会累加 `+2` 次采纳权重并忽略该句锚点。第二轮里临时改主意撤销裁决，只扣除第二轮那一票，保留第一轮的记忆。
 - 退回「删去限定」「因果升级」「范围外推」「内容删减」这类高风险改写后，记入规则时原句会自动存入论证边界（`pinned_boundaries`）；也可在正文中划词点击「存为规则」立即锁定。
 - 打开右上角 `⋯ -> 改稿规则…`，点击「绑定本地 `SKILL.md`」（基于浏览器 File System Access API）。每当把本轮记入规则、进入下一轮、点「标为误报」或「存为规则」，或在面板里编辑、导入规则时，最新规则都会自动写回磁盘上的 `SKILL.md`，下一轮载入改稿时直接拦截复发；也可按需导出 `SKILL.md`、`CLAUDE.md` 或 `.cursorrules`。
-- 下一轮 AI 即使换了近义词重新塞回退回过的主张，引擎仍按字面与原句锚点将其顶到「内容风险」最前面，支持一键全部退回。
+- 下一轮 AI 即使换了近义词重新写回退回过的主张，引擎仍按字面与原句锚点将其排到「内容风险」首位，支持一键全部退回。
 
 ---
 
@@ -164,7 +164,7 @@ cargo run --release -p ad-mcp -- init --write
 
 #### 断网与涉密环境（PWA / 单文件离线版）
 
-在 Chrome、Edge 或 Safari 打开[线上页面](https://timnie.github.io/verdict-margin/)后可直接安装成离线 PWA，同源 Service Worker 会缓存完整应用壳与 WASM 引擎，断网照常打开。涉密或纯内网机器也可以下载 [`verdict-margin-offline.html`](https://timnie.github.io/verdict-margin/verdict-margin-offline.html)（内嵌全部 Rust/WASM 引擎，单文件 1.82 MB），拷贝过去双击即可审稿并导出 Word。
+在 Chrome、Edge 或 Safari 打开[线上页面](https://timnie.github.io/verdict-margin/)后可直接安装成离线 PWA，同源 Service Worker 会缓存完整应用壳与 WASM 引擎，断网照常打开。涉密或纯内网机器也可以下载 [`verdict-margin-offline.html`](https://timnie.github.io/verdict-margin/verdict-margin-offline.html)（内嵌全部 Rust/WASM 引擎，单文件 1.86 MB），拷贝过去双击即可审稿并导出 Word。
 
 ---
 
@@ -176,13 +176,13 @@ cargo run --release -p ad-mcp -- init --write
   <img alt="Verdict Margin 50,000 字 Word 实测性能与质量门禁图表" src="docs/benchmarks-zh-light.svg" width="100%">
 </picture>
 
-以下所有数字均来自仓库内置评测与基准脚本（v0.3.0 实测，可在本机逐条复现）：
+以下所有数字均来自仓库内置评测与基准脚本（当前版本实测，可在本机逐条复现）：
 
 | 门禁 / 基准 | 实测结果 | 复现命令 |
 | :--- | :--- | :--- |
 | 50,000 字 `.docx` 引擎耗时 | 全稿分析 **13.6 ms**（冷启动 41.2 ms），OOXML 回写 **3.5 ms**，规则重跑 **7.1 ms** | `node web/tests/measure.mjs` |
 | 100,000 字 `.docx` 引擎耗时 | 全稿分析 **26.9 ms**，OOXML 回写 **6.3 ms** | `node web/tests/measure.mjs` |
-| WASM 与离线包体量 | `ad_wasm_bg.wasm` **1,048.0 kB raw / 409.2 kB gzip**（较初版缩减 21.0% / 20.0%）；离线单文件 **1,780.3 KiB (`1.82 MB`)** | `pnpm --dir web run build:offline` |
+| WASM 与离线包体量 | `ad_wasm_bg.wasm` **1,048.0 kB raw / 409.3 kB gzip（399.7 KiB）**（较初版缩减 21.0% / 20.0%）；离线单文件 **1,816.2 KiB (`1.86 MB`)** | `pnpm --dir web run build:offline` |
 | 前端壳体与 60fps 长文交互 | 零前端框架（**93.0 kB gzip**）；50k 总 DOM **2,904 节点**（侧栏恒定虚拟化为 22 行 / 115 节点），单次裁决点击 p50 **1.8 ms JS / 8.1 ms TaskDuration**（100k 为 **2.0 ms / 9.4 ms**） | `pnpm --dir web run build` + `node web/tests/e2e.mjs` |
 | `holdout v1–v5`（165 组对照） | **165/165（100% 召回），0% 误报，0 泄露**（含 v5 27 组高难度隐式改写） | `node fixtures/eval/holdout.mjs [--v2..--v5]` |
 | 结构化事实关系与双语评测 | `fact_relations` **900/900 拦截，0 泄露**；`score_eval` 80 条中英样本 **F1 = 100%，FPR = 0%**；31,798 字真实长文噪音压测 **0.00 误报 / 万字** | `fixtures/eval/{fact_relations,score_eval,real_world_check}.mjs` |
@@ -196,7 +196,7 @@ cargo run --release -p ad-mcp -- init --write
 
 ```text
 crates/
-├── ad-core/     # 纯 Rust 核心引擎：段落与句内原子对齐、事实关系比对、零 unsafe 流式 ZIP/OOXML 手术回写、SafeDefault 合并
+├── ad-core/     # 纯 Rust 核心引擎：段落与句内原子对齐、事实关系比对、零 unsafe 流式 ZIP/OOXML 局部回写、SafeDefault 合并
 ├── ad-wasm/     # 浏览器 WebAssembly 绑定（本地零后端算力）
 ├── ad-cli/      # 命令行审计与 .docx 导出工具
 └── ad-mcp/      # 面向 Agent 的带证明预检 MCP 服务端
