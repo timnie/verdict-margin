@@ -364,18 +364,48 @@
         <div class="sniper-panel sniper-advanced-panel" id="sniper-panel-direct">
           <div class="sniper-dispatch-note" id="sniper-target-summary"></div>
           <div class="sheet-group sheet-form-group">
-            <label class="sheet-form-row"><span class="sheet-form-label" data-i18n="sniperFieldProvider">服务商</span><select id="sniper-preset" name="sniper_preset" class="sheet-form-control" aria-label="Model preset">
-              <option value="deepseek">DeepSeek</option>
-              <option value="gemini">Gemini Flash</option>
-              <option value="openai">OpenAI</option>
-              <option value="ollama">Local Ollama</option>
-              <option value="custom">Custom</option>
-            </select></label>
-            <label class="sheet-form-row"><span class="sheet-form-label" data-i18n="sniperFieldEndpoint">接口地址</span><input type="url" id="sniper-endpoint" name="sniper_endpoint" class="sheet-form-control" spellcheck="false" autocomplete="off" placeholder="https://api.deepseek.com/v1/chat/completions" aria-label="Endpoint URL"></label>
-            <label class="sheet-form-row"><span class="sheet-form-label" data-i18n="sniperFieldModel">模型</span><input type="text" id="sniper-model" name="sniper_model" class="sheet-form-control" spellcheck="false" autocomplete="off" placeholder="deepseek-chat" aria-label="Model name"></label>
-            <label class="sheet-form-row"><span class="sheet-form-label" data-i18n="sniperFieldKey">API Key</span><input type="password" id="sniper-key" name="sniper_key" class="sheet-form-control" spellcheck="false" autocomplete="off" placeholder="仅存本机（Ollama 可留空）" aria-label="API key"></label>
+            <label class="sheet-form-row"><span class="sheet-form-label" data-i18n="sniperFieldProvider">服务商</span><select id="sniper-preset" name="sniper_preset" class="sheet-form-control" aria-label="Model provider"></select></label>
+            <div class="sheet-form-row">
+              <label class="sheet-form-label" for="sniper-key" data-i18n="sniperFieldKey">API Key</label>
+              <div class="sheet-form-inline">
+                <input type="password" id="sniper-key" name="sniper_key" class="sheet-form-control" spellcheck="false" autocomplete="off" placeholder="仅存本机" aria-label="API key">
+                <button type="button" id="sniper-key-toggle" class="sniper-inline-btn sniper-icon-btn" aria-pressed="false" data-i18n-aria="sniperShowKey" aria-label="显示密钥" title="显示密钥">
+                  <svg class="icon-eye-open" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1.5 8s2.4-4 6.5-4 6.5 4 6.5 4-2.4 4-6.5 4-6.5-4-6.5-4Z"/><circle cx="8" cy="8" r="1.9"/></svg>
+                  <svg class="icon-eye-closed" viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2l12 12M6.6 6.7a1.9 1.9 0 0 0 2.7 2.7M3.9 4.7C2.4 5.8 1.5 8 1.5 8s2.4 4 6.5 4c1.3 0 2.4-.3 3.4-.9M9.7 4.2A7 7 0 0 1 14.5 8s-.9 1.6-2.4 2.8"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="sheet-form-row">
+              <label class="sheet-form-label" for="sniper-model" data-i18n="sniperFieldModel">模型</label>
+              <div class="sheet-form-inline">
+                <input type="text" id="sniper-model" name="sniper_model" list="sniper-model-list" class="sheet-form-control" spellcheck="false" autocomplete="off" placeholder="deepseek-chat" aria-label="Model name">
+                <datalist id="sniper-model-list"></datalist>
+                <button type="button" id="sniper-fetch-models-btn" class="sniper-inline-btn" data-i18n="sniperFetchModels">刷新模型</button>
+              </div>
+            </div>
           </div>
-          <button type="button" class="btn btn-primary" id="sniper-run-btn" data-i18n="sniperRunBtn">发送复核材料</button>
+          <details class="sniper-conn-details" id="sniper-conn-details">
+            <summary class="sweep-summary sniper-conn-summary" data-i18n="sniperConnSummary">连接与协议</summary>
+            <div class="sheet-group sheet-form-group sniper-conn-group">
+              <label class="sheet-form-row"><span class="sheet-form-label" data-i18n="sniperFieldEndpoint">接口地址</span><input type="url" id="sniper-endpoint" name="sniper_endpoint" class="sheet-form-control" spellcheck="false" autocomplete="off" placeholder="https://api.deepseek.com/v1" aria-label="Endpoint URL"></label>
+              <div class="sniper-resolved-row" id="sniper-resolved-row" hidden>
+                <code class="sniper-resolved-url" id="sniper-resolved-url"></code>
+              </div>
+              <label class="sheet-form-row"><span class="sheet-form-label" data-i18n="sniperFieldProtocol">协议</span><select id="sniper-protocol" name="sniper_protocol" class="sheet-form-control" aria-label="Wire protocol">
+                <option value="auto" data-i18n="sniperProtoAuto">自动识别</option>
+                <option value="openai-chat">OpenAI Chat</option>
+                <option value="openai-responses">OpenAI Responses</option>
+                <option value="anthropic">Anthropic Messages</option>
+                <option value="gemini-native">Gemini Native</option>
+              </select></label>
+              <label class="sheet-form-row sheet-form-row-toggle"><span class="sheet-form-label" data-i18n="sniperSessionOnly">仅本次会话保存密钥</span><input type="checkbox" class="apple-switch" id="sniper-session-only" name="sniper_session_only"></label>
+            </div>
+          </details>
+          <p class="sniper-inline-feedback" id="sniper-test-status" role="status" hidden></p>
+          <div class="sniper-direct-actions">
+            <button type="button" class="btn btn-subtle" id="sniper-test-btn" data-i18n="sniperTestBtn">测试连接</button>
+            <button type="button" class="btn btn-primary" id="sniper-run-btn" data-i18n="sniperRunBtn">发送复核材料</button>
+          </div>
         </div>
       </details>
     </div>

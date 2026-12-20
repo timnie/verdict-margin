@@ -5,7 +5,11 @@ import {
 } from './engine';
 import { parseLocale, tr, type TextKey } from './i18n';
 import { btn, byId, formatDeltaPill, formatStructuralAlertHead, h, renderStructuralRows, type RenderContext } from './proofsheet';
-import { loadSniperConfig, runDirectSniper, saveSniperConfig, SNIPER_PRESETS, type SniperPreset } from './sniper';
+import {
+  fetchSniperModels, loadPresetConfig, loadSniperConfig, resolveSniperEndpoint, runDirectSniper,
+  saveSniperConfig, SNIPER_PRESET_ORDER, SNIPER_PRESETS, SniperError, testSniperConnection,
+  type SniperConfig, type SniperPreset, type SniperPresetGroup, type SniperProtocol,
+} from './sniper';
 import {
   reviewStatus, pendingParts, projectDecision, resolveChangeText, type Delivery,  type ChainParent, type DocExt, type DocMeta, type DocumentTape,
   type Locale, type PendingPolicy, type PersonalRulebook, type SniperApplyResult, type StructuralChange,
@@ -308,7 +312,8 @@ export function wireIntakeDialog(onSubmit: (p: IntakePayload) => void, onPickSam
       sources[side] = undefined;
       areas[side].value = '';
       if (side === 'rev') { beforeStrip = null; refreshStrip(); }
-      setErr(file.name + ' · ' + tr(parseLocale(document.documentElement.lang), file.name.toLowerCase().endsWith('.docx') ? 'intakeBadDocx' : 'fileReadFailed'));
+      const loc = parseLocale(document.documentElement.lang);
+      setErr(`${file.name}${loc === 'en' ? ': ' : '：'}${tr(loc, file.name.toLowerCase().endsWith('.docx') ? 'intakeBadDocx' : 'fileReadFailed')}`);
     }).finally(() => {
       if (loadingFiles[side] !== job) return;
       loadingFiles[side] = null;
@@ -707,6 +712,42 @@ export function renderRulebookDialog(
   };
 }
 
+function formatSniperError(err: unknown, locale: Locale, cfg: SniperConfig): string {
+  if (err instanceof SniperError) {
+    switch (err.code) {
+      case 'config': return tr(locale, 'sniperErrConfig');
+      case 'auth': return tr(locale, 'sniperErrAuth');
+      case 'not_found': return tr(locale, 'sniperErrNotFound');
+      case 'rate_limit': return tr(locale, 'sniperErr429');
+      case 'timeout': return tr(locale, 'sniperErrTimeout');
+      case 'empty_blocked': return tr(locale, 'sniperErrEmpty');
+      case 'aborted': return tr(locale, 'sniperCanceled');
+      case 'cors_network':
+        if (err.preset === 'ollama' || cfg.preset === 'ollama') return tr(locale, 'sniperErrCorsOllama');
+        if (err.isLocal) return tr(locale, 'sniperErrCorsLocal');
+        return tr(locale, 'sniperErrCorsRemote');
+      case 'http':
+        return tr(locale, 'sniperErrHttp', err.status ?? 500, err.detail || err.message);
+    }
+  }
+  const msg = String(err);
+  if (/HTTP (401|403)\b/.test(msg)) return tr(locale, 'sniperErrAuth');
+  if (/\bHTTP 404\b/.test(msg)) return tr(locale, 'sniperErrNotFound');
+  if (/\bHTTP 429\b/.test(msg)) return tr(locale, 'sniperErr429');
+  return tr(locale, 'sniperErrNet');
+}
+
+function formatTestErrorCode(code: SniperError['code'] | undefined, detail: string, locale: Locale, cfg: SniperConfig, isLocal: boolean): string {
+  if (!code) return detail || tr(locale, 'sniperErrNet');
+  return formatSniperError(new SniperError(code, detail, { isLocal, preset: cfg.preset, detail }), locale, cfg);
+}
+
+const PRESET_GROUPS: readonly { group: SniperPresetGroup; key: TextKey }[] = [
+  { group: 'cloud', key: 'sniperGroupCloud' },
+  { group: 'cn', key: 'sniperGroupCn' },
+  { group: 'local', key: 'sniperGroupLocal' },
+];
+
 export function renderSniperDialog(
   tape: DocumentTape, rb: PersonalRulebook, locale: Locale,
   isCurrent: () => boolean, onRegisterCancel: (fn: () => void) => void,
@@ -723,8 +764,18 @@ export function renderSniperDialog(
   const targetSummaryEl = byId('sniper-target-summary');
   const presetEl = byId<HTMLSelectElement>('sniper-preset');
   const urlEl = byId<HTMLInputElement>('sniper-endpoint');
+  const resolvedRowEl = byId('sniper-resolved-row');
+  const resolvedUrlEl = byId('sniper-resolved-url');
+  const protoEl = byId<HTMLSelectElement>('sniper-protocol');
+  const sessionOnlyEl = byId<HTMLInputElement>('sniper-session-only');
   const modelEl = byId<HTMLInputElement>('sniper-model');
+  const modelListEl = byId<HTMLDataListElement>('sniper-model-list');
+  const fetchModelsBtn = byId<HTMLButtonElement>('sniper-fetch-models-btn');
   const keyEl = byId<HTMLInputElement>('sniper-key');
+  const keyToggleBtn = byId<HTMLButtonElement>('sniper-key-toggle');
+  const connDetailsEl = byId<HTMLDetailsElement>('sniper-conn-details');
+  const testStatusEl = byId('sniper-test-status');
+  const testBtn = byId<HTMLButtonElement>('sniper-test-btn');
   const runBtn = byId<HTMLButtonElement>('sniper-run-btn');
   const copyLabel = tr(locale, 'sniperCopyBatch');
   const copyPayload = batch.prompt;
@@ -755,8 +806,25 @@ export function renderSniperDialog(
   byId<HTMLDetailsElement>('sniper-preview-details').open = false;
   byId<HTMLDetailsElement>('sniper-advanced-details').open = false;
   Object.assign(replyArea, { placeholder: tr(locale, 'sniperReplyPlaceholder'), value: '' });
-  keyEl.placeholder = tr(locale, 'sniperKeyPlaceholder');
+
+  // Populate grouped provider options cleanly
+  const optGroups = PRESET_GROUPS.map(({ group, key }) => {
+    const og = document.createElement('optgroup');
+    og.label = tr(locale, key);
+    for (const id of SNIPER_PRESET_ORDER) {
+      const spec = SNIPER_PRESETS[id];
+      if (spec.group !== group) continue;
+      const opt = document.createElement('option');
+      opt.value = spec.id;
+      opt.textContent = spec.label;
+      og.append(opt);
+    }
+    return og;
+  });
+  presetEl.replaceChildren(...optGroups);
+
   const cfg = loadSniperConfig();
+  let currentPreset: SniperPreset = cfg.preset;
   const syncApplyStyle = (): void => {
     const hasReply = Boolean(replyArea.value.trim());
     copyBtn.className = hasReply ? 'btn btn-subtle sniper-copy-btn' : 'btn btn-primary sniper-copy-btn';
@@ -770,46 +838,138 @@ export function renderSniperDialog(
     cancelBtn.hidden = !showCancel;
     footEl.hidden = !msg && !showCancel;
   };
+  const setInlineFeedback = (msg: string, tone: 'ok' | 'err' | 'muted' = 'muted'): void => {
+    testStatusEl.textContent = msg;
+    testStatusEl.hidden = !msg;
+    if (msg) testStatusEl.dataset.tone = tone;
+    else delete testStatusEl.dataset.tone;
+  };
   setStatus('', false);
+  setInlineFeedback('');
   sniffBtn.hidden = true;
   runBtn.disabled = false;
+  testBtn.disabled = false;
+  testBtn.textContent = tr(locale, 'sniperTestBtn');
+  fetchModelsBtn.disabled = false;
+  fetchModelsBtn.textContent = tr(locale, 'sniperFetchModels');
 
-  presetEl.value = cfg.preset; urlEl.value = cfg.endpoint; modelEl.value = cfg.model; keyEl.value = cfg.apiKey;
+  // Reset API key visibility to masked on each open
+  const setKeyVisible = (visible: boolean): void => {
+    keyEl.type = visible ? 'text' : 'password';
+    keyToggleBtn.setAttribute('aria-pressed', String(visible));
+    const lbl = tr(locale, visible ? 'sniperHideKey' : 'sniperShowKey');
+    keyToggleBtn.setAttribute('aria-label', lbl);
+    keyToggleBtn.title = lbl;
+  };
+  setKeyVisible(false);
+  keyToggleBtn.onclick = () => setKeyVisible(keyEl.type === 'password');
+
+  const fillModelDatalist = (models: readonly string[]): void => {
+    modelListEl.replaceChildren(...models.map((m) => {
+      const opt = document.createElement('option');
+      opt.value = m;
+      return opt;
+    }));
+  };
+
+  const syncKeyPlaceholder = (preset: SniperPreset, sessionOnly: boolean): void => {
+    const spec = SNIPER_PRESETS[preset];
+    keyEl.placeholder = sessionOnly
+      ? tr(locale, 'sniperKeySessionPlaceholder')
+      : spec.keyOptional
+        ? tr(locale, 'sniperKeyOptionalPlaceholder')
+        : tr(locale, 'sniperKeyPlaceholder');
+  };
+
+  const readFormConfig = (presetOverride?: SniperPreset): SniperConfig => ({
+    preset: presetOverride ?? (presetEl.value as SniperPreset),
+    endpoint: urlEl.value.trim(),
+    model: modelEl.value.trim(),
+    apiKey: keyEl.value,
+    protocol: protoEl.value as SniperProtocol,
+    sessionOnlyKey: sessionOnlyEl.checked,
+  });
+
   const syncTargetSummary = (): void => {
     const rawUrl = urlEl.value.trim();
     const model = modelEl.value.trim() || '—';
+    const preset = presetEl.value as SniperPreset;
+    const protocol = protoEl.value as SniperProtocol;
     try {
-      const parsed = new URL(rawUrl);
-      const host = parsed.host || parsed.hostname;
-      const isLocal = parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost' || parsed.hostname === '::1';
-      targetSummaryEl.textContent = tr(locale, isLocal ? 'sniperTargetLocal' : 'sniperTargetRemote', host, model);
-      targetSummaryEl.dataset.local = String(isLocal);
-      runBtn.textContent = isLocal ? tr(locale, 'sniperRunLocal') : tr(locale, 'sniperRunToHost', host);
+      const resolved = resolveSniperEndpoint(rawUrl, modelEl.value, protocol, preset);
+      if (!resolved.url) throw new Error('empty');
+      targetSummaryEl.textContent = tr(locale, resolved.isLocal ? 'sniperTargetLocal' : 'sniperTargetRemote', resolved.host, model);
+      targetSummaryEl.dataset.local = String(resolved.isLocal);
+      runBtn.textContent = resolved.isLocal ? tr(locale, 'sniperRunLocal') : tr(locale, 'sniperRunToHost', resolved.host);
+      const showResolved = preset === 'custom' || preset === 'azure' || protocol !== 'auto' || resolved.url !== rawUrl;
+      resolvedRowEl.hidden = !showResolved;
+      resolvedUrlEl.textContent = showResolved ? `→ ${resolved.url}` : '';
     } catch {
       targetSummaryEl.textContent = tr(locale, 'sniperTargetUnset');
       delete targetSummaryEl.dataset.local;
       runBtn.textContent = tr(locale, 'sniperRunBtn');
+      resolvedRowEl.hidden = true;
+      resolvedUrlEl.textContent = '';
     }
   };
-  syncTargetSummary();
-  presetEl.onchange = () => {
-    const p = presetEl.value as SniperPreset;
-    if (p !== 'custom') { urlEl.value = SNIPER_PRESETS[p].endpoint; modelEl.value = SNIPER_PRESETS[p].model; }
+
+  const applyConfigToForm = (nextCfg: SniperConfig): void => {
+    const spec = SNIPER_PRESETS[nextCfg.preset];
+    presetEl.value = nextCfg.preset;
+    urlEl.value = nextCfg.endpoint;
+    urlEl.placeholder = spec.endpointPlaceholder;
+    modelEl.value = nextCfg.model;
+    modelEl.placeholder = spec.model || 'model-id';
+    keyEl.value = nextCfg.apiKey;
+    protoEl.value = nextCfg.protocol;
+    sessionOnlyEl.checked = nextCfg.sessionOnlyKey;
+    syncKeyPlaceholder(nextCfg.preset, nextCfg.sessionOnlyKey);
+    fillModelDatalist(spec.models);
+    if (nextCfg.preset === 'custom' || nextCfg.preset === 'azure' || !nextCfg.endpoint) {
+      connDetailsEl.open = true;
+    } else {
+      connDetailsEl.open = false;
+    }
     syncTargetSummary();
   };
-  urlEl.oninput = syncTargetSummary;
-  modelEl.oninput = syncTargetSummary;
+
+  applyConfigToForm(cfg);
+
+  presetEl.onchange = () => {
+    // Persist outgoing provider's unsaved edits before switching
+    saveSniperConfig(readFormConfig(currentPreset));
+    currentPreset = presetEl.value as SniperPreset;
+    const nextCfg = loadPresetConfig(currentPreset);
+    applyConfigToForm(nextCfg);
+    saveSniperConfig(nextCfg);
+    setInlineFeedback('');
+  };
+  urlEl.oninput = () => { syncTargetSummary(); setInlineFeedback(''); };
+  modelEl.oninput = () => { syncTargetSummary(); setInlineFeedback(''); };
+  protoEl.onchange = () => { syncTargetSummary(); saveSniperConfig(readFormConfig()); setInlineFeedback(''); };
+  sessionOnlyEl.onchange = () => {
+    const nextCfg = readFormConfig();
+    syncKeyPlaceholder(nextCfg.preset, nextCfg.sessionOnlyKey);
+    saveSniperConfig(nextCfg);
+  };
+
   let waitingCopy = false;
   let sniffedRaw = '';
   let activeAbort: AbortController | null = null;
+  let auxAbort: AbortController | null = null;
   const cleanup = (): void => {
     waitingCopy = false;
     sniffedRaw = '';
     if (activeAbort) { activeAbort.abort(); activeAbort = null; }
+    if (auxAbort) { auxAbort.abort(); auxAbort = null; }
     window.onfocus = null;
     cancelBtn.hidden = true;
     footEl.hidden = !statusEl.textContent;
     runBtn.disabled = false;
+    testBtn.disabled = false;
+    testBtn.textContent = tr(locale, 'sniperTestBtn');
+    fetchModelsBtn.disabled = false;
+    fetchModelsBtn.textContent = tr(locale, 'sniperFetchModels');
   };
   onRegisterCancel(cleanup);
   const applyRaw = (raw: string): void => {
@@ -857,23 +1017,82 @@ export function renderSniperDialog(
   }, copyLabel, locale, () => { waitingCopy = true; }, isCurrent);
   applyBtn.onclick = () => { if (replyArea.value.trim()) applyRaw(replyArea.value); };
   cancelBtn.onclick = () => { cleanup(); setStatus(tr(locale, 'sniperCanceled')); };
+
+  fetchModelsBtn.onclick = async () => {
+    const nextCfg = readFormConfig();
+    saveSniperConfig(nextCfg);
+    auxAbort?.abort();
+    const ctl = new AbortController();
+    auxAbort = ctl;
+    fetchModelsBtn.disabled = true;
+    fetchModelsBtn.textContent = tr(locale, 'sniperFetchingModels');
+    setInlineFeedback('');
+    try {
+      const res = await fetchSniperModels(nextCfg, ctl.signal);
+      if (ctl.signal.aborted || !isCurrent()) return;
+      fillModelDatalist(res.models);
+      if (!modelEl.value.trim() && res.models.length > 0) {
+        modelEl.value = res.models[0];
+        syncTargetSummary();
+      }
+      if (res.live) {
+        setInlineFeedback(tr(locale, 'sniperModelsLoaded', res.models.length), 'ok');
+      } else if (res.error) {
+        setInlineFeedback(formatSniperError(res.error, locale, nextCfg), 'err');
+      } else {
+        setInlineFeedback(tr(locale, 'sniperModelsFallback'), 'muted');
+      }
+    } finally {
+      if (auxAbort === ctl) {
+        auxAbort = null;
+        fetchModelsBtn.disabled = false;
+        fetchModelsBtn.textContent = tr(locale, 'sniperFetchModels');
+      }
+    }
+  };
+
+  testBtn.onclick = async () => {
+    const nextCfg = readFormConfig();
+    saveSniperConfig(nextCfg);
+    auxAbort?.abort();
+    const ctl = new AbortController();
+    auxAbort = ctl;
+    testBtn.disabled = true;
+    testBtn.textContent = tr(locale, 'sniperTesting');
+    setInlineFeedback('');
+    try {
+      const res = await testSniperConnection(nextCfg, ctl.signal);
+      if (ctl.signal.aborted || !isCurrent()) return;
+      if (res.ok) {
+        setInlineFeedback(tr(locale, 'sniperTestOk', res.latencyMs), 'ok');
+      } else {
+        let isLocal = false;
+        try { isLocal = resolveSniperEndpoint(nextCfg.endpoint, nextCfg.model, nextCfg.protocol, nextCfg.preset).isLocal; } catch {}
+        setInlineFeedback(formatTestErrorCode(res.errorCode, res.detail, locale, nextCfg, isLocal), 'err');
+      }
+    } finally {
+      if (auxAbort === ctl) {
+        auxAbort = null;
+        testBtn.disabled = false;
+        testBtn.textContent = tr(locale, 'sniperTestBtn');
+      }
+    }
+  };
+
   runBtn.onclick = async () => {
-    const nextCfg = { preset: presetEl.value as SniperPreset, endpoint: urlEl.value.trim(), model: modelEl.value.trim(), apiKey: keyEl.value };
+    const nextCfg = readFormConfig();
     saveSniperConfig(nextCfg);
     activeAbort?.abort();
     const ctl = new AbortController();
     activeAbort = ctl;
-    runBtn.disabled = true; setStatus(`${nextCfg.model}…`, true);
+    runBtn.disabled = true; setStatus(`${nextCfg.model || nextCfg.preset}…`, true);
     try {
       const reply = await runDirectSniper(nextCfg, batch.prompt, ctl.signal);
       if (ctl.signal.aborted || !isCurrent()) return;
       applyRaw(reply);
     } catch (e) {
       if (ctl.signal.aborted || !isCurrent()) return;
-      const msg = String(e);
-      setStatus(/HTTP (401|403)\b/.test(msg)
-        ? tr(locale, 'sniperErrAuth')
-        : /\bHTTP 429\b/.test(msg) ? tr(locale, 'sniperErr429') : tr(locale, 'sniperErrNet'));
+      setStatus(formatSniperError(e, locale, nextCfg));
     } finally {
       if (activeAbort === ctl) { activeAbort = null; runBtn.disabled = false; cancelBtn.hidden = true; footEl.hidden = !statusEl.textContent; }
     }

@@ -5,6 +5,7 @@ import {
   isWasmReady, loadSamplePair, mergeDocument, onTabSync, pinBoundary, recordFalsePositive,
   recordRoundRulebook, reclassify, sha256Bytes, sha256Hex, syncSkillFile, textForStorageDigest, Utf8TapeView,
 } from './engine';
+import { clearSniperStorage } from './sniper';
 import {
   confirmAction, downloadBlob, downloadCleanFinal, installDialogAndPopoverFallbacks, renderExportDialog,
   renderRulebookDialog, renderSniperDialog, wireIntakeDialog, type IntakeController, type IntakePayload,
@@ -1747,6 +1748,7 @@ function wireControls(): void {
         if (dlgs.rulebook.open) dlgs.rulebook.close();
         persistChain = persistChain.catch(() => {}).then(async () => {
           await Promise.all([db.clear('rounds'), db.clear('blobs'), db.clear('meta')]);
+          clearSniperStorage();
           state.rulebook = { terms: {}, rejected_claims: [], pinned_boundaries: [], dismissed_anchors: [], custom_notes: [] };
           state.skillHandleName = null;
           state.lastSaved = null;
@@ -2017,7 +2019,7 @@ void (async () => {
   const [rb, handle, rounds] = await dbPromise;
   if (handle) state.skillHandleName = handle.name;
   const sampleTitles = new Set([
-    '第三章 方法与结果', '第三章 方法與結果', 'Chapter 3 · Methods & Results',
+    '第三章 方法与结果', '第三章 方法與結果', 'Chapter 3: Methods & Results', 'Chapter 3 · Methods & Results',
     '社区图书馆使用与阅读习惯', '社區圖書館使用與閱讀習慣', 'Community Libraries and Reading Habits',
   ]);
   state.lastSaved = (rounds ?? []).filter((r) => !sampleTitles.has(r.title)).sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;

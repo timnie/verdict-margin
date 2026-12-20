@@ -76,7 +76,7 @@ const SLICE: Record<Locale, DeskSliceCopy> = {
     dropAction: '選擇 .docx / .md',
   },
   en: {
-    heading: 'Chapter 3 · Methods & Results',
+    heading: 'Chapter 3: Methods & Results',
     lead: 'After excluding transfers and four-week absences across six county schools (n = 412), ',
     before: 'the reading cohort reached a ',
     mid: ' pass rate versus 61.0% in control; given ',

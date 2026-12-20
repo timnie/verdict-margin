@@ -150,7 +150,37 @@ const distHtml = readFileSync(join(DIST, 'index.html'), 'utf8');
 assert.ok(distHtml.includes('rel="manifest"'), 'web/dist/index.html must link manifest.webmanifest');
 assert.ok(distHtml.includes('property="og:image"') && distHtml.includes('name="twitter:card"'), 'web/dist/index.html must include OpenGraph & Twitter Card metadata');
 
+function startMockByokServer() {
+  return new Promise((done) => {
+    const srv = createServer(async (req, res) => {
+      const cors = {
+        'access-control-allow-origin': '*',
+        'access-control-allow-headers': '*',
+        'access-control-allow-methods': 'GET, POST, OPTIONS',
+      };
+      if (req.method === 'OPTIONS') { res.writeHead(204, cors); res.end(); return; }
+      const clean = (req.url || '/').split('?')[0];
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      if (req.method === 'GET' && clean === '/v1/models') {
+        res.writeHead(200, { ...cors, 'content-type': 'application/json' });
+        res.end(JSON.stringify({ data: [{ id: 'mock-gpt-4.1' }, { id: 'mock-o4-mini' }] }));
+        return;
+      }
+      if (req.method === 'POST' && clean === '/v1/chat/completions') {
+        res.writeHead(200, { ...cors, 'content-type': 'application/json' });
+        res.end(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }));
+        return;
+      }
+      res.writeHead(404, cors);
+      res.end();
+    });
+    srv.listen(0, '127.0.0.1', () => done({ srv, baseUrl: `http://127.0.0.1:${srv.address().port}` }));
+  });
+}
+
 const { srv, url } = await startServer();
+const { srv: mockByokSrv, baseUrl: mockByokUrl } = await startMockByokServer();
 const tmp = mkdtempSync(join(tmpdir(), 'vm-e2e-'));
 const dlDir = join(tmp, 'dl');
 const profile = join(tmp, 'profile');
@@ -353,6 +383,96 @@ try {
   assert.equal(sec.sniperApplyDisabled, true);
   assert.ok(sec.exportLabel.includes('12 处风险 + 2 处措辞'));
   assert.equal(sec.moreExpSummary, '更多导出');
+
+  // 3b. Flagship BYOK dialog: 18 grouped presets, show/hide key, per-preset & session-only storage, live model fetch + Test probe, 0 middots
+  const byokUi = await evalJs(`(async () => {
+    document.getElementById('sniper-btn').click();
+    const dlg = document.getElementById('sniper-dialog');
+    const adv = document.getElementById('sniper-advanced-details');
+    adv.open = true;
+    const preset = document.getElementById('sniper-preset');
+    const keyIn = document.getElementById('sniper-key');
+    const keyToggle = document.getElementById('sniper-key-toggle');
+    const modelIn = document.getElementById('sniper-model');
+    const urlIn = document.getElementById('sniper-endpoint');
+    const sessionToggle = document.getElementById('sniper-session-only');
+    const optgroups = preset.querySelectorAll('optgroup').length;
+    const options = preset.querySelectorAll('option').length;
+    const hasMiddot = dlg.textContent.includes(' · ');
+
+    // Show/hide API key toggle
+    keyIn.value = 'sk-secret-oai';
+    const typeBefore = keyIn.type;
+    keyToggle.click();
+    const typeShown = keyIn.type;
+    keyToggle.click();
+    const typeHidden = keyIn.type;
+
+    // Switch preset to openai, save, switch to anthropic, switch back to openai -> profile retained
+    preset.value = 'openai';
+    preset.dispatchEvent(new Event('change'));
+    keyIn.value = 'sk-oai-live-1';
+    modelIn.value = 'gpt-4.1';
+    preset.value = 'anthropic';
+    preset.dispatchEvent(new Event('change'));
+    keyIn.value = 'sk-ant-live-2';
+    preset.value = 'openai';
+    preset.dispatchEvent(new Event('change'));
+    const retainedKey = keyIn.value;
+    const retainedModel = modelIn.value;
+
+    // Session-only toggle scrubs localStorage immediately
+    sessionToggle.checked = true;
+    sessionToggle.dispatchEvent(new Event('change'));
+    const localRaw = localStorage.getItem('ad-sniper-cfg') || '';
+    const sessionRaw = sessionStorage.getItem('ad-sniper-session-keys') || '';
+
+    // Custom relay pointing to live local mock server -> Fetch models & Test connection
+    preset.value = 'custom';
+    preset.dispatchEvent(new Event('change'));
+    urlIn.value = ${JSON.stringify(mockByokUrl)};
+    urlIn.dispatchEvent(new Event('input'));
+    const resolvedPreview = document.getElementById('sniper-resolved-url').textContent;
+    document.getElementById('sniper-fetch-models-btn').click();
+    for (let i = 0; i < 40; i++) {
+      if (!document.getElementById('sniper-fetch-models-btn').disabled) break;
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    const fetchedModels = [...document.querySelectorAll('#sniper-model-list option')].map((o) => o.value);
+    document.getElementById('sniper-test-btn').click();
+    for (let i = 0; i < 40; i++) {
+      if (!document.getElementById('sniper-test-btn').disabled) break;
+      await new Promise((r) => setTimeout(r, 40));
+    }
+    const testText = document.getElementById('sniper-test-status').textContent;
+    const testTone = document.getElementById('sniper-test-status').dataset.tone;
+    const desktopOverflow = dlg.scrollWidth > dlg.clientWidth + 1;
+    dlg.close();
+    localStorage.removeItem('ad-sniper-cfg');
+    sessionStorage.removeItem('ad-sniper-session-keys');
+    return {
+      optgroups, options, hasMiddot, typeBefore, typeShown, typeHidden,
+      retainedKey, retainedModel,
+      localHasSecret: localRaw.includes('sk-oai-live-1') || localRaw.includes('sk-ant-live-2'),
+      sessionHasSecret: sessionRaw.includes('sk-oai-live-1'),
+      resolvedPreview, fetchedModels, testText, testTone, desktopOverflow,
+    };
+  })()`);
+  assert.equal(byokUi.optgroups, 3);
+  assert.equal(byokUi.options, 18);
+  assert.equal(byokUi.hasMiddot, false, 'BYOK dialog must not contain middot chains');
+  assert.equal(byokUi.typeBefore, 'password');
+  assert.equal(byokUi.typeShown, 'text');
+  assert.equal(byokUi.typeHidden, 'password');
+  assert.equal(byokUi.retainedKey, 'sk-oai-live-1');
+  assert.equal(byokUi.retainedModel, 'gpt-4.1');
+  assert.equal(byokUi.localHasSecret, false, 'session-only mode must scrub all API keys from localStorage');
+  assert.equal(byokUi.sessionHasSecret, true, 'session-only mode must store keys in sessionStorage');
+  assert.equal(byokUi.resolvedPreview, `→ ${mockByokUrl}/v1/chat/completions`);
+  assert.deepEqual(byokUi.fetchedModels, ['mock-gpt-4.1', 'mock-o4-mini']);
+  assert.match(byokUi.testText, /^OK \d+ ms$/);
+  assert.equal(byokUi.testTone, 'ok');
+  assert.equal(byokUi.desktopOverflow, false);
   await key('Escape', 'Escape', 27);
   await sleep(120);
   assert.equal(await evalJs(`document.querySelector('.more-drawer')?.dataset.open`), 'false');
@@ -444,6 +564,16 @@ try {
   assert.equal(mobile.drawerVis, 'hidden');
   assert.equal(mobile.sheetVisible, true);
   assert.equal(mobile.cardClearsSheet, true);
+  const mobileByokOverflow = await evalJs(`(() => {
+    document.getElementById('sniper-btn').click();
+    const dlg = document.getElementById('sniper-dialog');
+    document.getElementById('sniper-advanced-details').open = true;
+    document.getElementById('sniper-conn-details').open = true;
+    const overflow = dlg.scrollWidth > dlg.clientWidth + 1 || document.documentElement.scrollWidth > window.innerWidth + 1;
+    dlg.close();
+    return overflow;
+  })()`);
+  assert.equal(mobileByokOverflow, false, 'BYOK dialog must have zero horizontal overflow at 390px');
 
   // 9. Peak-End completion card + auto-scroll + zero residual verdict cards
   await cdp.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -689,7 +819,8 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     cdp?.close();
     browserCdp?.close();
     srv.close();
+    mockByokSrv.close();
   }
   rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
-console.log(`Verdict Margin E2E suite: PASS (16/16 scenarios, a11y, WASM gzip ${(wasmGzipBytes / 1024).toFixed(1)} KiB <= 450 KiB, PWA/SW offline, FP reload persist, virtualized 80-item sidebar, Word parity, multi-tab conflict, offline bundle, 0 console errors)`);
+console.log(`Verdict Margin E2E suite: PASS (17/17 scenarios, BYOK dialog + CORS probe, a11y, WASM gzip ${(wasmGzipBytes / 1024).toFixed(1)} KiB <= 450 KiB, PWA/SW offline, FP reload persist, virtualized 80-item sidebar, Word parity, multi-tab conflict, offline bundle, 0 console errors)`);

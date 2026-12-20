@@ -783,7 +783,7 @@ export function proofStatus(ctx: RenderContext, c: Change): HTMLElement {
     status.append(tr(ctx.locale, tag === 'Accepted' ? 'stateAccepted' : 'stateRejected'));
   }
   if (remaining) {
-    if (status.textContent) status.append(' · ');
+    if (status.textContent) status.append(ctx.locale === 'en' ? ', ' : '，');
     status.append(tr(ctx.locale, 'proofPending', remaining));
   }
   return status;
@@ -1528,7 +1528,9 @@ export function renderStructuralRows(
   onToggleNote: (sc: StructuralChange, checked: boolean) => void,
 ): HTMLElement[] {
   return items.map((sc) => {
-    const headLabel = `${tr(locale, STRUCT_KIND_KEY[sc.kind])} · ${sc.part_name}${sc.risk_kind ? ` · ${tr(locale, sc.risk_kind)}` : ''}`;
+    const headLabel = locale === 'en'
+      ? `${tr(locale, STRUCT_KIND_KEY[sc.kind])} (${sc.part_name})${sc.risk_kind ? ` — ${tr(locale, sc.risk_kind)}` : ''}`
+      : `${tr(locale, STRUCT_KIND_KEY[sc.kind])}（${sc.part_name}）${sc.risk_kind ? `：${tr(locale, sc.risk_kind)}` : ''}`;
     let control: HTMLElement;
     if (sc.patchable) {
       const cb = Object.assign(h('input'), { type: 'checkbox', checked: approvedNotes[sc.id] === sc.rev_text });
