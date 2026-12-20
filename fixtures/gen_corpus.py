@@ -111,14 +111,22 @@ def table_xml(rows: list[tuple[str, str, str]]) -> str:
     return "<w:tbl>" + "".join(tr_list) + "</w:tbl>"
 
 
-def nested_textbox_para_xml(outer_before: str, box_text: str, outer_after: str) -> str:
+def nested_textbox_para_xml(outer_before: str, box_text: str, outer_after: str, box_id: int = 1) -> str:
     return (
         "<w:p>"
         f'<w:r><w:t xml:space="preserve">{escape(outer_before)}</w:t></w:r>'
-        "<w:r><w:drawing><wp:inline>"
-        "<a:graphic><a:graphicData><wps:wsp><wps:txbx><w:txbxContent>"
+        '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">'
+        '<wp:extent cx="3048000" cy="762000"/>'
+        '<wp:effectExtent l="0" t="0" r="0" b="0"/>'
+        f'<wp:docPr id="{box_id}" name="TextBox {box_id}"/>'
+        "<wp:cNvGraphicFramePr/>"
+        f'<a:graphic><a:graphicData uri="{WPS_NS}">'
+        '<wps:wsp><wps:cNvSpPr txBox="1"/>'
+        '<wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3048000" cy="762000"/></a:xfrm>'
+        '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></wps:spPr>'
+        "<wps:txbx><w:txbxContent>"
         f'<w:p><w:r><w:t xml:space="preserve">{escape(box_text)}</w:t></w:r></w:p>'
-        "</w:txbxContent></wps:txbx></wps:wsp></a:graphicData></a:graphic>"
+        "</w:txbxContent></wps:txbx><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic>"
         "</wp:inline></w:drawing></w:r>"
         f'<w:r><w:t xml:space="preserve">{escape(outer_after)}</w:t></w:r>'
         "</w:p>"
@@ -129,7 +137,7 @@ def build_docx(path: Path, body_blocks: list[str], footnotes: list[tuple[int, st
     doc_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         f'<w:document xmlns:w="{W_NS}" xmlns:r="{R_NS}" xmlns:wp="{WP_NS}" '
-        f'xmlns:a="{A_NS}" xmlns:wps="{WPS_NS}" xmlns:mc="{MC_NS}">'
+        f'xmlns:a="{A_NS}" xmlns:wps="{WPS_NS}" xmlns:mc="{MC_NS}" mc:Ignorable="wps">'
         "<w:body>"
         + "".join(body_blocks)
         + "<w:sectPr/></w:body></w:document>"
@@ -210,8 +218,8 @@ def generate_docx_pair(target_chars: int, prefix: str, seed: int) -> tuple[int, 
                 box_r = f"专栏{sec_idx}：本框说明样本权重调整系数为1.35，直接证明了外推有效性。"
                 o_mid = len(o_para) // 2
                 r_mid = len(r_para) // 2
-                orig_blocks.append(nested_textbox_para_xml(o_para[:o_mid], box_o, o_para[o_mid:]))
-                rev_blocks.append(nested_textbox_para_xml(r_para[:r_mid], box_r, r_para[r_mid:]))
+                orig_blocks.append(nested_textbox_para_xml(o_para[:o_mid], box_o, o_para[o_mid:], sec_idx))
+                rev_blocks.append(nested_textbox_para_xml(r_para[:r_mid], box_r, r_para[r_mid:], sec_idx))
                 orig_chars += len(box_o)
                 rev_chars += len(box_r)
             else:

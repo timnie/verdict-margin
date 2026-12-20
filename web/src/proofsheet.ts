@@ -1537,7 +1537,10 @@ export function renderStructuralRows(
     } else {
       control = h('span', 'rule-meta', tr(locale, 'structReadonly'));
     }
-    const diffLine = (sc.kind === 'Footnote' || sc.kind === 'Endnote')
+    const showTextDiff = sc.kind === 'Footnote'
+      || sc.kind === 'Endnote'
+      || (sc.kind === 'HeaderFooter' && (sc.patchable || Boolean(sc.risk_kind)));
+    const diffLine = showTextDiff
       ? h('p', 'group-occ-text', `${tr(locale, 'origTag')}: ${clip(sc.orig_text || '∅', 48)} → ${tr(locale, 'revTag')}: ${clip(sc.rev_text || '∅', 48)}`)
       : null;
     return h('div', 'struct-row', h('div', 'group-occ-head', h('span', 'sweep-item-text', headLabel), control), diffLine);

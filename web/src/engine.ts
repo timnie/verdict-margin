@@ -150,7 +150,10 @@ export const applySniperResponse = (t: DocumentTape, rb: PersonalRulebook, raw: 
   JSON.parse(wasm.apply_sniper_response_json(j(t), j(rb), raw));
 
 export async function sha256Bytes(bytes: Uint8Array): Promise<string> {
-  if (typeof crypto === 'undefined' || !crypto.subtle) return '';
+  if (typeof crypto === 'undefined' || !crypto.subtle) {
+    await ensureWasm();
+    return contentDigest(bytes);
+  }
   const buf = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes));
   return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
 }

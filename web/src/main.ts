@@ -53,12 +53,16 @@ const TIER_FILTERS = [
   ['filter-t1', 'count-t1', 'SemanticRisk'], ['filter-t2', 'count-t2', 'VoiceSlop'], ['filter-t3', 'count-t3', 'SurfaceCopyedit'],
 ] as const;
 
+const storageGet = (key: string): string | null => { try { return localStorage.getItem(key); } catch { return null; } };
+const storageSet = (key: string, val: string): void => { try { localStorage.setItem(key, val); } catch {} };
+const storageDel = (key: string): void => { try { localStorage.removeItem(key); } catch {} };
+
 const state: AppState = {
-  sessionEpoch: 0, locale: parseLocale(localStorage.getItem('ad-locale')), round: null,
+  sessionEpoch: 0, locale: parseLocale(storageGet('ad-locale')), round: null,
   cumulativeView: null, cumulativeMode: null,
   meta: { title: '', ext: '.txt', origDocxBytes: null, revDocxBytes: null, isBuiltInSample: true },
   undo: [], redo: [], filters: { SemanticRisk: true, VoiceSlop: true, SurfaceCopyedit: false },
-  activeCid: null, justDecidedCids: new Set(), justRestoredCids: new Set(), autoAdvance: localStorage.getItem('ad-auto-advance') !== '0',
+  activeCid: null, justDecidedCids: new Set(), justRestoredCids: new Set(), autoAdvance: storageGet('ad-auto-advance') !== '0',
   pendingOnly: true,
   xray: false, xrayPinned: false, focusMode: false,
   spans: new Map(),
@@ -573,21 +577,32 @@ function updateRulebook(next: PersonalRulebook, reaudit: boolean): void {
   void syncSkillFile(next, state.locale);
   if (reaudit && state.round) {
     abortInFlightSniper();
+    const key = roundKey();
+    const hadUnsavedPersist = Boolean(
+      !state.meta.isBuiltInSample
+      && !state.cumulativeView
+      && !state.tabConflict
+      && ((pendingPersist && pendingPersist.key === key) || persistInFlight),
+    );
+    const carriedRollbacks = pendingPersist && pendingPersist.key === key ? pendingPersist.rollbacks : [];
     state.sessionEpoch += 1;
     const prev = state.round;
+    const prevTypo = typographyIds(prev.tape);
     const tape = reclassify(prev.tape, next);
     matchPrevious(tape, prev.previous ?? []);
     // Rule changes operate on the existing alignment. Never reassign undo entries
     // or sentence state if a future classifier breaks this contract.
     const keys = alignmentKeys(tape);
+    let rebuilt = false;
     if (tape.orig !== prev.tape.orig || tape.rev !== prev.tape.rev ||
         new Set(keys).size !== keys.length || keys.length !== prev.alignmentKeys.length ||
-        keys.some((key, i) => key !== prev.alignmentKeys[i])) {
+        keys.some((k, i) => k !== prev.alignmentKeys[i])) {
+      rebuilt = true;
       const round = makeRound(tape);
       round.storageKey = prev.storageKey;
       round.previous = prev.previous;
       const { typographyIds: proofs, ...choices } = restoreChoices(tape, keys, {
-        typographyIds: typographyIds(prev.tape),
+        typographyIds: prevTypo,
         ...prev, allowedOnce: [...prev.allowedOnce], origText: prev.tape.orig, revText: prev.tape.rev,
       });
       Object.assign(round, choices);
@@ -599,8 +614,16 @@ function updateRulebook(next: PersonalRulebook, reaudit: boolean): void {
     } else {
       prev.tape = tape;
     }
+    const nextTypo = typographyIds(state.round.tape);
+    const typoChanged = nextTypo.length !== prevTypo.length || nextTypo.some((id, i) => id !== prevTypo[i]);
     state.cumulativeView = null;
     state.cumulativeMode = null;
+    if (hadUnsavedPersist || rebuilt || typoChanged) {
+      const rollback = !rebuilt && carriedRollbacks.length > 0
+        ? () => { for (const fn of [...carriedRollbacks].reverse()) fn(); }
+        : undefined;
+      persist(rollback);
+    }
     renderAll(true);
   }
   if (dlgs.rulebook.open) refreshRulebook();
@@ -1389,7 +1412,7 @@ function openPartialDemo(adopted?: [boolean, boolean]): void {
 function setLocale(next: Locale, forceSample: boolean): void {
   if (!forceSample && next === state.locale) return;
   state.locale = next;
-  localStorage.setItem('ad-locale', next);
+  storageSet('ad-locale', next);
   applyStaticI18n(next);
   landingCtl?.syncLocale(next);
   intakeCtl?.syncButton();
@@ -1400,7 +1423,7 @@ function setLocale(next: Locale, forceSample: boolean): void {
 
 function syncThemeChrome(): void {
   const osDark = Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches);
-  const stored = localStorage.getItem('ad-theme');
+  const stored = storageGet('ad-theme');
   const isDark = stored === 'dark' || (stored !== 'light' && osDark);
   const inLanding = !landingShellEl.hidden;
   const tc = document.getElementById('meta-theme-color') as HTMLMetaElement | null;
@@ -1415,11 +1438,11 @@ let themeSwitchTimer: number | undefined;
 function toggleTheme(): void {
   const apply = (): void => {
     const osDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const stored = localStorage.getItem('ad-theme');
+    const stored = storageGet('ad-theme');
     const target = (stored ? stored === 'dark' : osDark) ? 'light' : 'dark';
     const useOs = (target === 'dark') === osDark;
-    if (useOs) { localStorage.removeItem('ad-theme'); delete document.documentElement.dataset.theme; }
-    else { localStorage.setItem('ad-theme', target); document.documentElement.dataset.theme = target; }
+    if (useOs) { storageDel('ad-theme'); delete document.documentElement.dataset.theme; }
+    else { storageSet('ad-theme', target); document.documentElement.dataset.theme = target; }
     const meta = document.querySelector<HTMLMetaElement>('meta[name="color-scheme"]');
     if (meta) meta.content = useOs ? 'light dark' : target;
     syncThemeChrome();

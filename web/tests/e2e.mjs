@@ -186,6 +186,7 @@ try {
   await cdp.send('Runtime.enable');
   await cdp.send('DOM.enable');
   await cdp.send('Log.enable');
+  await cdp.send('Network.enable');
   await cdp.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: dlDir });
   cdp.on('Runtime.exceptionThrown', (e) => errors.push(e.exceptionDetails?.text || 'exception'));
   cdp.on('Runtime.consoleAPICalled', (e) => { if (e.type === 'error') errors.push(JSON.stringify(e.args)); });
@@ -590,7 +591,48 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   assert.ok(virtCheck.midDomCount > 0 && virtCheck.midDomCount <= 40, `virtualized mid-scroll DOM count must be 1..40, got ${virtCheck.midDomCount}`);
   assert.ok(virtCheck.midFirstCid > virtCheck.topFirstCid, `virtualized window did not advance on scroll (${virtCheck.topFirstCid} -> ${virtCheck.midFirstCid})`);
 
-  // 14. Offline single-file HTML bundle smoke test (when built)
+  // 14. Regression: 标为误报 (false positive) as final action before reload must persist Accepted verdict
+  await evalJs(`document.getElementById('clear-local-btn').click()`);
+  await sleep(150);
+  await evalJs(`document.getElementById('confirm-ok-btn').click()`);
+  await sleep(350);
+  const fpOrigDocx = join(tmp, 'fp-orig.docx');
+  const fpRevDocx = join(tmp, 'fp-rev.docx');
+  makeDocx(fpOrigDocx, ['附录汇总', '本研究在附录中汇总了各分中心的问卷回收明细。']);
+  makeDocx(fpRevDocx, ['附录汇总', '值得注意的是，本研究在附录中汇总了各分中心的问卷回收明细。']);
+  const fpDoc = await cdp.send('DOM.getDocument', { depth: -1 });
+  const fpOrigIn = await cdp.send('DOM.querySelector', { nodeId: fpDoc.root.nodeId, selector: '#orig-file' });
+  const fpRevIn = await cdp.send('DOM.querySelector', { nodeId: fpDoc.root.nodeId, selector: '#rev-file' });
+  await cdp.send('DOM.setFileInputFiles', { nodeId: fpOrigIn.nodeId, files: [fpOrigDocx] });
+  await cdp.send('DOM.setFileInputFiles', { nodeId: fpRevIn.nodeId, files: [fpRevDocx] });
+  await sleep(400);
+  await evalJs(`document.getElementById('run-audit-btn').click()`);
+  await sleep(450);
+  await evalJs(`document.querySelector('.verdict-more-btn').click()`);
+  await sleep(150);
+  await evalJs(`[...document.querySelectorAll('.verdict-more-actions button')].find((b) => b.textContent.includes('标为误报')).click()`);
+  await sleep(500);
+  assert.equal(await evalJs(`document.querySelector('.unit-span[data-cid="0"]')?.dataset.state`), 'Accepted');
+  await cdp.send('Page.reload');
+  await sleep(500);
+  await waitReady();
+  await evalJs(`document.getElementById('landing-resume-btn').click()`);
+  await sleep(500);
+  assert.equal(
+    await evalJs(`document.querySelector('.unit-span[data-cid="0"]')?.dataset.state`),
+    'Accepted',
+    '标为误报 (false positive) verdict must persist across reload even when it is the last action',
+  );
+
+  // 15. True offline PWA reload & ?demo=partial after SW precache
+  await cdp.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+  await cdp.send('Page.navigate', { url: `${url}?demo=partial` });
+  await sleep(650);
+  await waitReady();
+  const offlinePwaOk = await evalJs(`document.querySelector('.partial-drawer')?.dataset.open === 'true' && navigator.onLine === false`);
+  assert.equal(offlinePwaOk, true, 'offline PWA navigation to ?demo=partial must succeed from SW cache');
+
+  // 16. Offline single-file HTML bundle smoke test (when built)
   const offlinePath = join(DIST, 'verdict-margin-offline.html');
   if (existsSync(offlinePath)) {
     const offlineHtml = readFileSync(offlinePath, 'utf8');
@@ -626,4 +668,4 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   }
   rmSync(tmp, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
-console.log(`Verdict Margin E2E suite: PASS (14/14 scenarios, a11y, WASM gzip ${(wasmGzipBytes / 1024).toFixed(1)} KiB <= 450 KiB, PWA/SW, virtualized 80-item sidebar, Word parity, multi-tab conflict, offline bundle, 0 console errors)`);
+console.log(`Verdict Margin E2E suite: PASS (16/16 scenarios, a11y, WASM gzip ${(wasmGzipBytes / 1024).toFixed(1)} KiB <= 450 KiB, PWA/SW offline, FP reload persist, virtualized 80-item sidebar, Word parity, multi-tab conflict, offline bundle, 0 console errors)`);
