@@ -1,100 +1,58 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 404" width="880" height="404" role="img" aria-label="Verdict Margin 50k-char docx empirical performance and quality gates chart">
-  <defs>
-    <linearGradient id="barG-en-light" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%" stop-color="#059669"/>
-      <stop offset="100%" stop-color="#10b981"/>
-    </linearGradient>
-  </defs>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 364" width="880" height="364" role="img" aria-label="Verdict Margin 50k-char .docx local latency and verification gates">
+  <text x="24" y="30" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="16" font-weight="600" fill="#141413">50k-char .docx local latency</text>
+  <text x="856" y="30" text-anchor="end" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12" fill="#827f78">Milliseconds (lower is faster)</text>
 
-  <!-- Outer Card -->
-  <rect x="8" y="8" width="864" height="388" rx="14" fill="#faf8f4" stroke="#e4dfd5" stroke-width="1.2"/>
+  <line x1="208.0" y1="68" x2="208.0" y2="222" stroke="#e2e0d8" stroke-width="1"/>
+  <text x="208.0" y="241" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.5" fill="#827f78">0 ms</text>
+  <line x1="358.0" y1="68" x2="358.0" y2="222" stroke="#efede8" stroke-width="1"/>
+  <text x="358.0" y="241" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.5" fill="#827f78">5 ms</text>
+  <line x1="508.0" y1="68" x2="508.0" y2="222" stroke="#efede8" stroke-width="1"/>
+  <text x="508.0" y="241" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.5" fill="#827f78">10 ms</text>
+  <line x1="658.0" y1="68" x2="658.0" y2="222" stroke="#efede8" stroke-width="1"/>
+  <text x="658.0" y="241" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.5" fill="#827f78">15 ms</text>
+  <line x1="808.0" y1="68" x2="808.0" y2="222" stroke="#efede8" stroke-width="1"/>
+  <text x="808.0" y="241" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.5" fill="#827f78">20 ms</text>
 
-  <!-- Header -->
-  <text x="28" y="38" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="15.5" font-weight="700" fill="#181715">Local Rust/WASM Latency on 50,000-Char .docx</text>
-  <rect x="570" y="20" width="282" height="24" rx="12" fill="#fffbeb" stroke="#f5d08a" stroke-width="1"/>
-  <text x="711" y="36" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="10.8" font-weight="600" fill="#92400e">Lower is faster · vs 16.6 ms (60fps) budget</text>
-  <line x1="28" y1="53" x2="852" y2="53" stroke="#ece8df" stroke-width="1"/>
-
-  <!-- Vertical Grid + X-Axis -->
-  <line x1="238.0" y1="80" x2="238.0" y2="238" stroke="#ece8df" stroke-width="1"/>
-  <text x="238.0" y="255" text-anchor="middle" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="10.2" fill="#787268">0 ms</text>
-  <line x1="378.0" y1="80" x2="378.0" y2="238" stroke="#ece8df" stroke-width="1"/>
-  <text x="378.0" y="255" text-anchor="middle" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="10.2" fill="#787268">5 ms</text>
-  <line x1="518.0" y1="80" x2="518.0" y2="238" stroke="#ece8df" stroke-width="1"/>
-  <text x="518.0" y="255" text-anchor="middle" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="10.2" fill="#787268">10 ms</text>
-  <line x1="658.0" y1="80" x2="658.0" y2="238" stroke="#ece8df" stroke-width="1"/>
-  <text x="658.0" y="255" text-anchor="middle" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="10.2" fill="#787268">15 ms</text>
-  <line x1="798.0" y1="80" x2="798.0" y2="238" stroke="#ece8df" stroke-width="1"/>
-  <text x="798.0" y="255" text-anchor="middle" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="10.2" fill="#787268">20 ms</text>
-
-  <!-- Horizontal Bars -->
   <g>
-    <text x="28" y="97" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12.5" font-weight="600" fill="#181715">Full Semantic Audit</text>
-    <text x="28" y="111" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="10.2" fill="#787268">50k .docx warm median</text>
-    <rect x="238" y="90" width="560" height="18" rx="5" fill="#f0ece4"/>
-    <rect x="238" y="90" width="380.8" height="18" rx="5" fill="url(#barG-en-light)"/>
-    <text x="628.8" y="103" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="11.4" font-weight="700" fill="#065f46">13.6 ms</text>
+    <text x="24" y="93.5" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13" font-weight="500" fill="#141413">Full semantic audit</text>
+    <rect x="208.0" y="78" width="408.0" height="22" rx="3" fill="#0d7a5f"/>
+    <text x="626.0" y="93.5" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12.5" font-weight="600" fill="#141413">13.6 ms</text>
   </g>
   <g>
-    <text x="28" y="135" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12.5" font-weight="600" fill="#181715">Verdict Click</text>
-    <text x="28" y="149" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="10.2" fill="#787268">Chrome TaskDuration p50</text>
-    <rect x="238" y="128" width="560" height="18" rx="5" fill="#f0ece4"/>
-    <rect x="238" y="128" width="226.8" height="18" rx="5" fill="url(#barG-en-light)"/>
-    <text x="474.8" y="141" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="11.4" font-weight="700" fill="#181715">8.1 ms (1.8 ms JS)</text>
+    <text x="24" y="129.5" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13" font-weight="500" fill="#141413">Verdict click</text>
+    <rect x="208.0" y="114" width="243.0" height="22" rx="3" fill="#0d7a5f"/>
+    <text x="461.0" y="129.5" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12.5" font-weight="600" fill="#141413">8.1 ms</text>
   </g>
   <g>
-    <text x="28" y="173" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12.5" font-weight="600" fill="#181715">Rule Refresh</text>
-    <text x="28" y="187" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="10.2" fill="#787268">reclassify on rule update</text>
-    <rect x="238" y="166" width="560" height="18" rx="5" fill="#f0ece4"/>
-    <rect x="238" y="166" width="198.8" height="18" rx="5" fill="url(#barG-en-light)"/>
-    <text x="446.8" y="179" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="11.4" font-weight="700" fill="#181715">7.1 ms</text>
+    <text x="24" y="165.5" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13" font-weight="500" fill="#141413">Rulebook refresh</text>
+    <rect x="208.0" y="150" width="213.0" height="22" rx="3" fill="#0d7a5f"/>
+    <text x="431.0" y="165.5" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12.5" font-weight="600" fill="#141413">7.1 ms</text>
   </g>
   <g>
-    <text x="28" y="211" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12.5" font-weight="600" fill="#181715">OOXML Write-Back</text>
-    <text x="28" y="225" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="10.2" fill="#787268">Surgical XML patch</text>
-    <rect x="238" y="204" width="560" height="18" rx="5" fill="#f0ece4"/>
-    <rect x="238" y="204" width="98.0" height="18" rx="5" fill="url(#barG-en-light)"/>
-    <text x="346.0" y="217" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="11.4" font-weight="700" fill="#181715">3.5 ms</text>
+    <text x="24" y="201.5" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13" font-weight="500" fill="#141413">OOXML write-back</text>
+    <rect x="208.0" y="186" width="105.0" height="22" rx="3" fill="#0d7a5f"/>
+    <text x="323.0" y="201.5" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12.5" font-weight="600" fill="#141413">3.5 ms</text>
   </g>
 
-  <!-- 16.6ms 60fps Frame Budget Reference Line -->
-  <line x1="702.8" y1="78" x2="702.8" y2="241" stroke="#d97706" stroke-width="1.6" stroke-dasharray="4 3"/>
-  <rect x="634.8" y="60" width="136" height="17" rx="4" fill="#fffbeb" stroke="#f5d08a" stroke-width="0.9"/>
-  <text x="702.8" y="72" text-anchor="middle" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="9.5" font-weight="600" fill="#92400e">16.6 ms (60fps budget)</text>
+  <line x1="706.0" y1="64" x2="706.0" y2="222" stroke="#b45309" stroke-width="1.25" stroke-dasharray="4 3"/>
+  <text x="706.0" y="57" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.5" font-weight="500" fill="#b45309">16.6 ms (60 fps)</text>
 
-  <!-- Divider -->
-  <line x1="28" y1="267" x2="852" y2="267" stroke="#ece8df" stroke-width="1"/>
+  <line x1="24" y1="268" x2="856" y2="268" stroke="#e8e6df" stroke-width="1"/>
 
-  <!-- 4 Verification KPI Cards -->
-  <g transform="translate(28, 278)">
-    <rect x="0" y="0" width="197" height="82" rx="9" fill="#ffffff" stroke="#e4dfd5" stroke-width="1.1"/>
-    <rect x="14" y="14" width="3" height="22" rx="1.5" fill="#059669"/>
-    <text x="25" y="32" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="19" font-weight="700" letter-spacing="-0.02em" fill="#181715">165 / 165</text>
-    <text x="14" y="52" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.5" font-weight="600" fill="#524e47">holdout v1–v5</text>
-    <text x="14" y="69" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="10.2" fill="#787268">100% recall · 0% FP · 0 leaks</text>
+  <g transform="translate(24, 296)">
+    <text x="0" y="23" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="24" font-weight="600" letter-spacing="-0.02em" fill="#141413">165/165</text>
+    <text x="0" y="46" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12.5" fill="#575550">Holdout v1–v5 recall</text>
   </g>
-  <g transform="translate(237, 278)">
-    <rect x="0" y="0" width="197" height="82" rx="9" fill="#ffffff" stroke="#e4dfd5" stroke-width="1.1"/>
-    <rect x="14" y="14" width="3" height="22" rx="1.5" fill="#059669"/>
-    <text x="25" y="32" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="19" font-weight="700" letter-spacing="-0.02em" fill="#181715">900 / 900</text>
-    <text x="14" y="52" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.5" font-weight="600" fill="#524e47">fact_relations</text>
-    <text x="14" y="69" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="10.2" fill="#787268">Fact-frame checks · 0 leaks</text>
+  <g transform="translate(236, 296)">
+    <text x="0" y="23" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="24" font-weight="600" letter-spacing="-0.02em" fill="#141413">900/900</text>
+    <text x="0" y="46" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12.5" fill="#575550">Fact-frame checks passed</text>
   </g>
-  <g transform="translate(446, 278)">
-    <rect x="0" y="0" width="197" height="82" rx="9" fill="#ffffff" stroke="#e4dfd5" stroke-width="1.1"/>
-    <rect x="14" y="14" width="3" height="22" rx="1.5" fill="#d97706"/>
-    <text x="25" y="32" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="19" font-weight="700" letter-spacing="-0.02em" fill="#181715">0.00</text>
-    <text x="14" y="52" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.5" font-weight="600" fill="#524e47">FP / 10k chars</text>
-    <text x="14" y="69" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="10.2" fill="#787268">31,798-char real-world check</text>
+  <g transform="translate(448, 296)">
+    <text x="0" y="23" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="24" font-weight="600" letter-spacing="-0.02em" fill="#141413">0.00</text>
+    <text x="0" y="46" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12.5" fill="#575550">False positives / 10k chars</text>
   </g>
-  <g transform="translate(655, 278)">
-    <rect x="0" y="0" width="197" height="82" rx="9" fill="#ffffff" stroke="#e4dfd5" stroke-width="1.1"/>
-    <rect x="14" y="14" width="3" height="22" rx="1.5" fill="#0284c7"/>
-    <text x="25" y="32" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="19" font-weight="700" letter-spacing="-0.02em" fill="#181715">554 / 554</text>
-    <text x="14" y="52" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.5" font-weight="600" fill="#524e47">Preview ↔ .docx</text>
-    <text x="14" y="69" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="10.2" fill="#787268">All 50k edits byte-for-byte exact</text>
+  <g transform="translate(660, 296)">
+    <text x="0" y="23" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="24" font-weight="600" letter-spacing="-0.02em" fill="#141413">554/554</text>
+    <text x="0" y="46" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12.5" fill="#575550">Preview to .docx parity</text>
   </g>
-
-  <!-- Test Corpus Caption -->
-  <text x="440" y="382" text-anchor="middle" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="9.9" fill="#787268">Measured v0.3.0 · 50k-char .docx corpus (fixtures/gen_corpus.py) · Reproduce: node web/tests/measure.mjs &amp; fixtures/eval/</text>
 </svg>

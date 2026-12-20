@@ -1,134 +1,68 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 466" width="880" height="466" role="img" aria-label="Verdict Margin Human-in-the-Loop 与 Anthropic Skill Creator 2.0 双循环架构图">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 384" width="880" height="384" role="img" aria-label="Verdict Margin 人机协同闭环与冻结评测门禁架构图">
   <defs>
-    <marker id="arr-zh-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-      <path d="M 1.5 1.8 L 8.5 5 L 1.5 8.2" fill="none" stroke="#8b949e" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <marker id="arr-zh-dark" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 2 2 L 8 5 L 2 8" fill="none" stroke="#6e7681" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
     </marker>
-    <marker id="arr-em-zh-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-      <path d="M 1.5 1.8 L 8.5 5 L 1.5 8.2" fill="none" stroke="#10b981" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-    </marker>
-    <marker id="arr-am-zh-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-      <path d="M 1.5 1.8 L 8.5 5 L 1.5 8.2" fill="none" stroke="#f59e0b" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+    <marker id="arr-acc-zh-dark" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 2 2 L 8 5 L 2 8" fill="none" stroke="#34d399" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
     </marker>
   </defs>
 
-  <!-- Outer Loop Frame -->
-  <rect x="8" y="8" width="864" height="346" rx="14" fill="#161b22" stroke="#30363d" stroke-width="1.2"/>
+  <text x="24" y="28" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12.5" font-weight="600" fill="#9aa4b2">人机协同闭环</text>
 
-  <!-- Outer Loop Header -->
-  <circle cx="28" cy="34" r="4" fill="#f59e0b"/>
-  <text x="40" y="38" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="10.8" font-weight="600" letter-spacing="0.05em" fill="#fbbf24">外循环 · HUMAN-IN-THE-LOOP × SKILL CREATOR 2.0</text>
-  <text x="852" y="38" text-anchor="end" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.2" fill="#7d8590">人类裁决蒸馏成活规则，持续收敛下一轮模型输出</text>
-
-  <!-- Row 1 Cards (01 -> 02 -> 03) -->
-  <g transform="translate(48, 62)">
-    <rect x="0" y="0" width="236" height="106" rx="10" fill="#1c2128" stroke="#30363d" stroke-width="1.2"/>
-    <path d="M 10 0.6 L 226 0.6" stroke="#a3adb8" stroke-width="2.6" stroke-linecap="round"/>
-    <rect x="14" y="13" width="24" height="17" rx="4" fill="#a3adb8" opacity="0.14"/>
-    <text x="26" y="25" text-anchor="middle" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="10" font-weight="700" fill="#a3adb8">01</text>
-    <text x="46" y="26" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13.2" font-weight="600" fill="#f0f6fc">AI 改稿输入</text>
-    <text x="14" y="48" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="9.5" font-weight="500" fill="#7d8590">.docx · .md · .txt</text>
-    <line x1="14" y1="58" x2="222" y2="58" stroke="#262c36" stroke-width="1"/>
-    <text x="14" y="75" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.2" fill="#a3adb8">原稿与 AI 改稿本机载入</text>
-    <text x="14" y="93" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.2" fill="#7d8590">零上传 · 零账号 · $0 后端</text>
+  <g transform="translate(56, 54)">
+    <rect x="0" y="0" width="224" height="72" rx="8" fill="#131820" stroke="#30363d" stroke-width="1"/>
+    <text x="16" y="30" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13.5" font-weight="600" fill="#eef1f4">AI 改稿输入</text>
+    <text x="16" y="51" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12" fill="#9aa4b2">本机载入 .docx / .md / .txt</text>
   </g>
-  <g transform="translate(322, 62)">
-    <rect x="0" y="0" width="236" height="106" rx="10" fill="#1c2128" stroke="#30363d" stroke-width="1.2"/>
-    <path d="M 10 0.6 L 226 0.6" stroke="#e07659" stroke-width="2.6" stroke-linecap="round"/>
-    <rect x="14" y="13" width="24" height="17" rx="4" fill="#e07659" opacity="0.14"/>
-    <text x="26" y="25" text-anchor="middle" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="10" font-weight="700" fill="#e07659">02</text>
-    <text x="46" y="26" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13.2" font-weight="600" fill="#f0f6fc">Rust/WASM 语义分层</text>
-    <text x="14" y="48" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="9.5" font-weight="500" fill="#e07659">ad-core · 13.6 ms / 50k</text>
-    <line x1="14" y1="58" x2="222" y2="58" stroke="#262c36" stroke-width="1"/>
-    <text x="14" y="75" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.2" fill="#a3adb8">数字 · 引文 · 因果 · 否定</text>
-    <text x="14" y="93" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.2" fill="#7d8590">范围外推 · 删减 · AI 套话</text>
+  <g transform="translate(328, 54)">
+    <rect x="0" y="0" width="224" height="72" rx="8" fill="#131820" stroke="#30363d" stroke-width="1"/>
+    <text x="16" y="30" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13.5" font-weight="600" fill="#eef1f4">语义风险分层</text>
+    <text x="16" y="51" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12" fill="#9aa4b2">Rust/WASM 全稿分析 13.6 ms</text>
   </g>
-  <g transform="translate(596, 62)">
-    <rect x="0" y="0" width="236" height="106" rx="10" fill="#0c231b" stroke="#165b41" stroke-width="1.2"/>
-    <path d="M 10 0.6 L 226 0.6" stroke="#10b981" stroke-width="2.6" stroke-linecap="round"/>
-    <rect x="14" y="13" width="24" height="17" rx="4" fill="#10b981" opacity="0.14"/>
-    <text x="26" y="25" text-anchor="middle" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="10" font-weight="700" fill="#10b981">03</text>
-    <text x="46" y="26" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13.2" font-weight="600" fill="#f0f6fc">正文逐处裁决</text>
-    <text x="14" y="48" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="9.5" font-weight="500" fill="#6ee7b7">SafeDefault · 句内拆选</text>
-    <line x1="14" y1="58" x2="222" y2="58" stroke="#262c36" stroke-width="1"/>
-    <text x="14" y="75" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.2" fill="#a3adb8">同句仅采纳 74.2%</text>
-    <text x="14" y="93" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.2" fill="#7d8590">原限定未确认默认保留</text>
+  <g transform="translate(600, 54)">
+    <rect x="0" y="0" width="224" height="72" rx="8" fill="#0f241f" stroke="#1f5c4a" stroke-width="1"/>
+    <text x="16" y="30" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13.5" font-weight="600" fill="#eef1f4">正文句内裁决</text>
+    <text x="16" y="51" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12" fill="#34d399">SafeDefault 逐处拆选确认</text>
+  </g>
+  <g transform="translate(600, 174)">
+    <rect x="0" y="0" width="224" height="72" rx="8" fill="#131820" stroke="#30363d" stroke-width="1"/>
+    <text x="16" y="30" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13.5" font-weight="600" fill="#eef1f4">个人规则本</text>
+    <text x="16" y="51" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12" fill="#9aa4b2">record_round_diff 蒸馏边界</text>
+  </g>
+  <g transform="translate(328, 174)">
+    <rect x="0" y="0" width="224" height="72" rx="8" fill="#131820" stroke="#30363d" stroke-width="1"/>
+    <text x="16" y="30" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13.5" font-weight="600" fill="#eef1f4">同步本地 SKILL.md</text>
+    <text x="16" y="51" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12" fill="#9aa4b2">规则变更触发 syncSkillFile</text>
+  </g>
+  <g transform="translate(56, 174)">
+    <rect x="0" y="0" width="224" height="72" rx="8" fill="#131820" stroke="#30363d" stroke-width="1"/>
+    <text x="16" y="30" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13.5" font-weight="600" fill="#eef1f4">下轮事前拦截</text>
+    <text x="16" y="51" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12" fill="#9aa4b2">ad-mcp 预检与复发熔断</text>
   </g>
 
-  <!-- Row 1 Arrows -->
-  <line x1="286" y1="115" x2="318" y2="115" stroke="#8b949e" stroke-width="1.6" marker-end="url(#arr-zh-dark)"/>
-  <line x1="560" y1="115" x2="592" y2="115" stroke="#8b949e" stroke-width="1.6" marker-end="url(#arr-zh-dark)"/>
+  <line x1="280" y1="90" x2="324" y2="90" stroke="#6e7681" stroke-width="1.25" marker-end="url(#arr-zh-dark)"/>
+  <line x1="552" y1="90" x2="596" y2="90" stroke="#6e7681" stroke-width="1.25" marker-end="url(#arr-zh-dark)"/>
+  <path d="M 824 90 L 844 90 Q 856 90 856 102 L 856 198 Q 856 210 844 210 L 828 210" fill="none" stroke="#6e7681" stroke-width="1.25" marker-end="url(#arr-zh-dark)"/>
+  <line x1="600" y1="210" x2="556" y2="210" stroke="#6e7681" stroke-width="1.25" marker-end="url(#arr-zh-dark)"/>
+  <line x1="328" y1="210" x2="284" y2="210" stroke="#6e7681" stroke-width="1.25" marker-end="url(#arr-zh-dark)"/>
+  <path d="M 56 210 L 36 210 Q 24 210 24 198 L 24 102 Q 24 90 36 90 L 52 90" fill="none" stroke="#34d399" stroke-width="1.25" stroke-dasharray="4 3" marker-end="url(#arr-acc-zh-dark)"/>
 
-  <!-- Right Curve Arrow (03 -> 04) -->
-  <path d="M 834 115 L 848 115 Q 856 115 856 123 L 856 249 Q 856 257 848 257 L 836 257" fill="none" stroke="#f59e0b" stroke-width="1.7" marker-end="url(#arr-am-zh-dark)"/>
+  <line x1="24" y1="274" x2="856" y2="274" stroke="#262c34" stroke-width="1"/>
+  <text x="24" y="302" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12.5" font-weight="600" fill="#9aa4b2">冻结评测门禁</text>
 
-  <!-- Row 2 Cards (04 -> 05 -> 06) -->
-  <g transform="translate(596, 204)">
-    <rect x="0" y="0" width="236" height="106" rx="10" fill="#261d0b" stroke="#6e4a0c" stroke-width="1.2"/>
-    <path d="M 10 0.6 L 226 0.6" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round"/>
-    <rect x="14" y="13" width="24" height="17" rx="4" fill="#f59e0b" opacity="0.14"/>
-    <text x="26" y="25" text-anchor="middle" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="10" font-weight="700" fill="#f59e0b">04</text>
-    <text x="46" y="26" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13.2" font-weight="600" fill="#f0f6fc">PersonalRulebook</text>
-    <text x="14" y="48" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="9.5" font-weight="500" fill="#fbbf24">workspace.rs · record_round_diff</text>
-    <line x1="14" y1="58" x2="222" y2="58" stroke="#262c36" stroke-width="1"/>
-    <text x="14" y="75" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.2" fill="#a3adb8">退回 ≥ 2 升格拦截词</text>
-    <text x="14" y="93" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.2" fill="#7d8590">误报衰减 · 锁定论证边界</text>
+  <g transform="translate(24, 322)">
+    <text x="0" y="14" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13" font-weight="600" fill="#eef1f4">Holdout v1–v5</text>
+    <text x="0" y="34" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12" fill="#9aa4b2">165/165 召回，零误报</text>
   </g>
-  <g transform="translate(322, 204)">
-    <rect x="0" y="0" width="236" height="106" rx="10" fill="#1c2128" stroke="#30363d" stroke-width="1.2"/>
-    <path d="M 10 0.6 L 226 0.6" stroke="#f59e0b" stroke-width="2.6" stroke-linecap="round"/>
-    <rect x="14" y="13" width="24" height="17" rx="4" fill="#f59e0b" opacity="0.14"/>
-    <text x="26" y="25" text-anchor="middle" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="10" font-weight="700" fill="#f59e0b">05</text>
-    <text x="46" y="26" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13.2" font-weight="600" fill="#f0f6fc">绑定同步 SKILL.md</text>
-    <text x="14" y="48" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="9.5" font-weight="500" fill="#fbbf24">engine.ts · syncSkillFile()</text>
-    <line x1="14" y1="58" x2="222" y2="58" stroke="#262c36" stroke-width="1"/>
-    <text x="14" y="75" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.2" fill="#a3adb8">规则更新自动回写磁盘</text>
-    <text x="14" y="93" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.2" fill="#7d8590">导出 CLAUDE.md / .cursorrules</text>
+  <line x1="294" y1="320" x2="294" y2="358" stroke="#262c34" stroke-width="1"/>
+  <g transform="translate(316, 322)">
+    <text x="0" y="14" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13" font-weight="600" fill="#eef1f4">31.8k 真实长文</text>
+    <text x="0" y="34" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12" fill="#9aa4b2">每万字 0.00 误报</text>
   </g>
-  <g transform="translate(48, 204)">
-    <rect x="0" y="0" width="236" height="106" rx="10" fill="#0c1f30" stroke="#184b73" stroke-width="1.2"/>
-    <path d="M 10 0.6 L 226 0.6" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round"/>
-    <rect x="14" y="13" width="24" height="17" rx="4" fill="#38bdf8" opacity="0.14"/>
-    <text x="26" y="25" text-anchor="middle" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="10" font-weight="700" fill="#38bdf8">06</text>
-    <text x="46" y="26" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13.2" font-weight="600" fill="#f0f6fc">ad-mcp 预检与复发拦截</text>
-    <text x="14" y="48" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="9.5" font-weight="500" fill="#7dd3fc">get_guardrails · audit_revision</text>
-    <line x1="14" y1="58" x2="222" y2="58" stroke="#262c36" stroke-width="1"/>
-    <text x="14" y="75" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.2" fill="#a3adb8">逐字 orig_quote 校验</text>
-    <text x="14" y="93" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="11.2" fill="#7d8590">attempt ≥ 2 熔断交还人类</text>
-  </g>
-
-  <!-- Row 2 Arrows -->
-  <line x1="594" y1="257" x2="562" y2="257" stroke="#f59e0b" stroke-width="1.6" marker-end="url(#arr-am-zh-dark)"/>
-  <line x1="320" y1="257" x2="288" y2="257" stroke="#8b949e" stroke-width="1.6" marker-end="url(#arr-zh-dark)"/>
-
-  <!-- Left Return Curve Arrow (06 -> 01) -->
-  <path d="M 46 257 L 32 257 Q 24 257 24 249 L 24 123 Q 24 115 32 115 L 44 115" fill="none" stroke="#10b981" stroke-width="1.7" stroke-dasharray="4 3" marker-end="url(#arr-em-zh-dark)"/>
-
-  <!-- Sync Timing Footnote -->
-  <text x="440" y="336" text-anchor="middle" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="10.4" fill="#7d8590">同步时机：仅在记入规则、推进下轮、标为误报、存为规则或编辑导入时触发 syncSkillFile()，不因误触单次裁决污染</text>
-
-  <!-- Inner Loop Strip -->
-  <rect x="8" y="368" width="864" height="90" rx="12" fill="#0c231b" stroke="#165b41" stroke-width="1.2"/>
-  <circle cx="28" cy="386" r="3.6" fill="#10b981"/>
-  <text x="39" y="390" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="10.5" font-weight="600" letter-spacing="0.06em" fill="#6ee7b7">内循环 · 冻结评测门禁</text>
-
-  <g transform="translate(28, 398)">
-    <rect x="0" y="0" width="252" height="48" rx="8" fill="#1c2128" stroke="#165b41" stroke-width="1.1"/>
-    <circle cx="16" cy="18" r="3.5" fill="#34d399"/>
-    <text x="27" y="22" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12" font-weight="600" fill="#f0f6fc">冻结 Holdout v1–v5</text>
-    <text x="27" y="38" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="10.6" fill="#6ee7b7">165/165 召回 · 0% 误报 · 0 泄露</text>
-  </g>
-  <line x1="284" y1="422" x2="310" y2="422" stroke="#10b981" stroke-width="1.6" marker-end="url(#arr-em-zh-dark)"/>
-  <g transform="translate(314, 398)">
-    <rect x="0" y="0" width="252" height="48" rx="8" fill="#1c2128" stroke="#165b41" stroke-width="1.1"/>
-    <circle cx="16" cy="18" r="3.5" fill="#34d399"/>
-    <text x="27" y="22" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12" font-weight="600" fill="#f0f6fc">抽象通用结构帧</text>
-    <text x="27" y="38" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="10.6" fill="#6ee7b7">拒绝词表与正则补丁堆砌</text>
-  </g>
-  <line x1="570" y1="422" x2="596" y2="422" stroke="#10b981" stroke-width="1.6" marker-end="url(#arr-em-zh-dark)"/>
-  <g transform="translate(600, 398)">
-    <rect x="0" y="0" width="252" height="48" rx="8" fill="#1c2128" stroke="#165b41" stroke-width="1.1"/>
-    <circle cx="16" cy="18" r="3.5" fill="#34d399"/>
-    <text x="27" y="22" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12" font-weight="600" fill="#f0f6fc">31.8k 真实长文压测</text>
-    <text x="27" y="38" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="10.6" fill="#6ee7b7">0.00 误报 / 万字 · CI 锁死</text>
+  <line x1="586" y1="320" x2="586" y2="358" stroke="#262c34" stroke-width="1"/>
+  <g transform="translate(608, 322)">
+    <text x="0" y="14" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="13" font-weight="600" fill="#eef1f4">预览与 .docx 守恒</text>
+    <text x="0" y="34" font-family='-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Inter, sans-serif' font-size="12" fill="#9aa4b2">554/554 改动逐字节一致</text>
   </g>
 </svg>
