@@ -1,26 +1,42 @@
-# Verdict Margin
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/hero-header-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/hero-header-light.svg">
+    <img alt="Verdict Margin" src="docs/hero-header-light.svg" width="100%">
+  </picture>
 
-[中文](README.md) | **English**
+  <p>
+    <a href="README.md">中文</a> · <strong>English</strong>
+  </p>
 
-[![CI](https://github.com/timnie/verdict-margin/actions/workflows/ci.yml/badge.svg)](https://github.com/timnie/verdict-margin/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Rust + WebAssembly](https://img.shields.io/badge/Engine-Rust%20%2B%20WASM-orange.svg)](#architecture)
-[![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%7C%20%240%20Backend-2ea44f.svg)](SECURITY.md)
+  <p>
+    <a href="https://github.com/timnie/verdict-margin/actions/workflows/ci.yml"><img src="https://github.com/timnie/verdict-margin/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+    <a href="#architecture"><img src="https://img.shields.io/badge/Engine-Rust%20%2B%20WASM-d97706.svg" alt="Rust + WebAssembly"></a>
+    <a href="SECURITY.md"><img src="https://img.shields.io/badge/Privacy-Local--First%20%7C%20%240%20Backend-059669.svg" alt="Local-First"></a>
+  </p>
 
-> **Judgment must be able to accompany all your thoughts.**
->
-> AI can rewrite 50,000 words in a second. It won't defend a single falsified claim for you.
+  <p>
+    <strong>Judgment must be able to accompany all your thoughts.</strong><br>
+    AI can rewrite 50,000 words in a second. It won't defend a single falsified claim for you.
+  </p>
+
+  <p>
+    <a href="https://timnie.github.io/verdict-margin/"><strong>Open Live App</strong></a> ·
+    <a href="https://timnie.github.io/verdict-margin/?demo=partial"><strong>30-Second Sub-Sentence Demo</strong></a> ·
+    <a href="https://timnie.github.io/verdict-margin/verdict-margin-offline.html"><strong>Offline Single HTML</strong></a> ·
+    <a href="docs/PRODUCT_THINKING.md"><strong>Design Essay (zh-CN)</strong></a>
+  </p>
+</div>
 
 Drop your original draft and the AI revision into a browser tab. A local Rust/WASM engine surfaces altered numbers, citations, causal upgrades, and scope leaps in under 14 milliseconds. You adjudicate right inside the manuscript (even splitting edits within the same sentence), and anything you do not explicitly approve stays in your original wording on export.
 
-<p>
-  <a href="https://timnie.github.io/verdict-margin/"><strong>Open Live App</strong></a> ·
-  <a href="https://timnie.github.io/verdict-margin/?demo=partial"><strong>30-Second Sub-Sentence Demo</strong></a> ·
-  <a href="https://timnie.github.io/verdict-margin/verdict-margin-offline.html"><strong>Download Air-Gapped Single HTML</strong></a> ·
-  <a href="docs/PRODUCT_THINKING.md"><strong>Product &amp; Architecture Essay (zh-CN)</strong></a>
+<p align="center">
+  <img alt="Verdict Margin walkthrough showing sub-sentence partial adoption, Space original X-ray, and T focus mode" src="docs/demo-flow.webp" width="100%">
 </p>
-
-![Verdict Margin walkthrough showing sub-sentence partial adoption, Space original X-ray, and T focus mode](docs/demo-flow.gif)
+<p align="center">
+  <sub>Sub-sentence adoption of <code>68.4% → 74.2%</code> while preserving the cautious original qualifier · hold <code>Space</code> to X-ray original · press <code>T</code> for Focus Mode</sub>
+</p>
 
 <details>
 <summary>View light and dark 2× Retina screenshots</summary>
@@ -61,15 +77,11 @@ Anthropic's Skill Creator 2.0 reframed how humans work with models: stop treatin
 
 Verdict Margin implements that exact loop for serious writing across `crates/ad-core/src/workspace.rs`, `web/src/dialogs.ts`, and `web/src/engine.ts`:
 
-```mermaid
-flowchart LR
-  A["AI Draft"] --> B["Local Rust/WASM Semantic Risk Triage"]
-  B --> C["In-Prose Adjudication (Sub-Sentence Split)"]
-  C --> D["Saved PersonalRulebook"]
-  D --> E["Sync to Bound SKILL.md / Export CLAUDE.md, .cursorrules"]
-  E --> F["Feed Next Round + Relapse Interception"]
-  F --> A
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/hitl-loop-en-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/hitl-loop-en-light.svg">
+  <img alt="Verdict Margin Human-in-the-Loop and Anthropic Skill Creator 2.0 Architecture Diagram" src="docs/hitl-loop-en-light.svg" width="100%">
+</picture>
 
 How the loop stays sharp instead of noisy:
 
@@ -149,6 +161,12 @@ Open the [hosted app](https://timnie.github.io/verdict-margin/) in Chrome, Edge,
 
 ## Measured Performance & Quality Gates
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/benchmarks-en-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/benchmarks-en-light.svg">
+  <img alt="Verdict Margin 50k-char docx empirical performance and quality gates chart" src="docs/benchmarks-en-light.svg" width="100%">
+</picture>
+
 Every number below comes from reproducible benchmark and CI suites in v0.3.0:
 
 | Gate / Benchmark | Measured Result | Command |
@@ -159,7 +177,7 @@ Every number below comes from reproducible benchmark and CI suites in v0.3.0:
 | Frontend shell & 60fps long-doc UI | Zero runtime frameworks (**93.0 kB gzip** shell); 50k `.docx` **2,904** DOM nodes (sidebar virtualized to constant 22 rows / 115 nodes), verdict click p50 **1.8 ms JS / 8.1 ms TaskDuration** (100k: **2.0 ms / 9.4 ms**) | `pnpm --dir web run build` + `node web/tests/e2e.mjs` |
 | `holdout v1–v5` (165 paired cases) | **165/165 (100% recall), 0% false positives, 0 leaks** (including 27 implicit paraphrases in v5) | `node fixtures/eval/holdout.mjs [--v2..--v5]` |
 | Fact relations & bilingual evals | `fact_relations` **900/900 intercepted, 0 leaks**; `score_eval` (80 hard bilingual cases) **F1 = 100%, FPR = 0%**; 31,798-char real-world noise check **0.00 FP / 10k chars** | `fixtures/eval/{fact_relations,score_eval,real_world_check}.mjs` |
-| Preview/export parity & OOXML fidelity | All **554** changes in 50k `.docx` match byte for byte; 128-case `proptest` torture suite covers nested/merged tables, existing `w:ins`/`w:del`, headers/footers/footnotes, OMML math, textboxes, legacy non-UTF-8 ZIP media names with zero XML corruption; Chrome E2E **14/14 passing, 0 console errors** | `preview_export_parity.mjs` + `cargo test` + `web/tests/e2e.mjs` |
+| Preview/export parity & OOXML fidelity | All **554** changes in 50k `.docx` match byte for byte; 128-case `proptest` torture suite covers nested/merged tables, existing `w:ins`/`w:del`, headers/footers/footnotes, OMML math, textboxes, legacy non-UTF-8 ZIP media names with zero XML corruption; Chrome E2E **16/16 passing, 0 console errors** | `preview_export_parity.mjs` + `cargo test` + `web/tests/e2e.mjs` |
 
 For the full design rationale (why we deleted dual-pane diffs, frontend frameworks, and a backend, and how we bound deterministic local rules against optional external AI verification), read [docs/PRODUCT_THINKING.md](docs/PRODUCT_THINKING.md) (in Chinese) and the historical logs in [docs/architecture-measurements.md](docs/architecture-measurements.md).
 
@@ -187,7 +205,7 @@ web/
 ├── src/         # Zero-dependency TypeScript workbench (single-surface prose sheet, 22-row virtualized rail, IndexedDB cross-tab lock)
 ├── public/      # Installable PWA manifest, same-origin Service Worker, SVG icon
 ├── scripts/     # build_offline.mjs (zero-dependency single-file offline HTML packer)
-└── tests/       # e2e.mjs (14 Chrome CDP scenarios) and long-document performance harnesses
+└── tests/       # e2e.mjs (16 Chrome CDP scenarios) and long-document performance harnesses
 fixtures/eval/   # holdout v1–v5, fact relations, bilingual evals, noise check, and 50k preview/export parity gates
 ```
 
@@ -233,8 +251,7 @@ node web/tests/e2e.mjs
 
 ---
 
-## License, Baseline & Further Reading
+## License & Further Reading
 
 - This repository (`timnie/verdict-margin`) is open source under the [MIT License](LICENSE).
-- [`timnie/acceptance-desk-public`](https://github.com/timnie/acceptance-desk-public) is the read-only v1 historical baseline oracle kept solely for regression and benchmark comparison.
 - Further reading: [Product & Architecture Essay (zh-CN)](docs/PRODUCT_THINKING.md) · [Living Spec](docs/SPEC.md) · [Architecture Measurements](docs/architecture-measurements.md) · [CHANGELOG.md](CHANGELOG.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [SECURITY.md](SECURITY.md) · [CI Workflow](.github/workflows/ci.yml)

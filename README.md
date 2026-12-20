@@ -1,26 +1,42 @@
-# Verdict Margin
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/hero-header-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="docs/hero-header-light.svg">
+    <img alt="Verdict Margin" src="docs/hero-header-light.svg" width="100%">
+  </picture>
 
-**中文** | [English](README.en.md)
+  <p>
+    <strong>中文</strong> · <a href="README.en.md">English</a>
+  </p>
 
-[![CI](https://github.com/timnie/verdict-margin/actions/workflows/ci.yml/badge.svg)](https://github.com/timnie/verdict-margin/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Rust + WebAssembly](https://img.shields.io/badge/Engine-Rust%20%2B%20WASM-orange.svg)](#架构概览)
-[![Local-First](https://img.shields.io/badge/Privacy-Local--First%20%7C%20%240%20Backend-2ea44f.svg)](SECURITY.md)
+  <p>
+    <a href="https://github.com/timnie/verdict-margin/actions/workflows/ci.yml"><img src="https://github.com/timnie/verdict-margin/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-blue.svg" alt="License: MIT"></a>
+    <a href="#架构概览"><img src="https://img.shields.io/badge/Engine-Rust%20%2B%20WASM-d97706.svg" alt="Rust + WebAssembly"></a>
+    <a href="SECURITY.md"><img src="https://img.shields.io/badge/Privacy-Local--First%20%7C%20%240%20Backend-059669.svg" alt="Local-First"></a>
+  </p>
 
-> **审定，必然能够伴随你的一切想法。**
->
-> AI 一秒钟能替你改完五万字，却不会替你承担一个被改错的结论。
+  <p>
+    <strong>审定，必然能够伴随你的一切想法。</strong><br>
+    AI 一秒钟能替你改完五万字，却不会替你承担一个被改错的结论。
+  </p>
+
+  <p>
+    <a href="https://timnie.github.io/verdict-margin/"><strong>在线打开</strong></a> ·
+    <a href="https://timnie.github.io/verdict-margin/?demo=partial"><strong>30 秒句内拆选体验</strong></a> ·
+    <a href="https://timnie.github.io/verdict-margin/verdict-margin-offline.html"><strong>下载断网单文件版</strong></a> ·
+    <a href="docs/PRODUCT_THINKING.md"><strong>产品思考长文</strong></a>
+  </p>
+</div>
 
 把原稿和 AI 改稿拖进浏览器，本机 Rust/WASM 引擎在 14 毫秒内标出偷改的数字、引文、因果和范围外推。你在正文中逐处裁决，甚至在同一句话里拆开选；未亲手放行的改动，导出时一律留回原文。
 
-<p>
-  <a href="https://timnie.github.io/verdict-margin/"><strong>在线打开</strong></a> ·
-  <a href="https://timnie.github.io/verdict-margin/?demo=partial"><strong>30 秒句内拆选体验</strong></a> ·
-  <a href="https://timnie.github.io/verdict-margin/verdict-margin-offline.html"><strong>下载断网单文件版</strong></a> ·
-  <a href="docs/PRODUCT_THINKING.md"><strong>产品思考长文</strong></a>
+<p align="center">
+  <img alt="Verdict Margin 审阅流程演示：句内拆选、按住 Space 透视原稿、按 T 进入专注模式" src="docs/demo-flow.webp" width="100%">
 </p>
-
-![Verdict Margin 审阅流程演示：句内拆选、按住 Space 透视原稿、按 T 进入专注模式](docs/demo-flow.gif)
+<p align="center">
+  <sub>句内只采纳 <code>68.4% → 74.2%</code>（保留原限定「尚不足以推断」）· 按住 <code>Space</code> 透视原稿 · 按 <code>T</code> 进入单面专注模式</sub>
+</p>
 
 <details>
 <summary>查看浅色 / 深色界面高清截图（2× Retina）</summary>
@@ -61,15 +77,11 @@ Anthropic 在 Skill Creator 2.0 中把一件事讲透了：不要把人类的纠
 
 Verdict Margin 把这套闭环直接搬进了长文审稿里，并且已经在代码中跑通：
 
-```mermaid
-flowchart LR
-  A["AI 改稿"] --> B["本机 Rust/WASM 语义风险分层"]
-  B --> C["作者在正文中逐处裁决（支持句内拆选）"]
-  C --> D["记入个人改稿规则（PersonalRulebook）"]
-  D --> E["同步至本地 SKILL.md / 导出 CLAUDE.md、.cursorrules"]
-  E --> F["喂回下一轮 AI + 跨轮复发拦截"]
-  F --> A
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/hitl-loop-zh-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/hitl-loop-zh-light.svg">
+  <img alt="Verdict Margin Human-in-the-Loop 与 Anthropic Skill Creator 2.0 双循环架构图" src="docs/hitl-loop-zh-light.svg" width="100%">
+</picture>
 
 具体机制都落在 `crates/ad-core/src/workspace.rs`、`web/src/dialogs.ts` 和 `web/src/engine.ts` 里，不靠提示词玄学：
 
@@ -149,6 +161,12 @@ cargo run --release -p ad-mcp -- init --write
 
 ## 实测数据与质量门禁
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/benchmarks-zh-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="docs/benchmarks-zh-light.svg">
+  <img alt="Verdict Margin 50,000 字 Word 实测性能与质量门禁图表" src="docs/benchmarks-zh-light.svg" width="100%">
+</picture>
+
 下面所有数字均来自仓库内置评测与基准脚本（v0.3.0 实测，可在本机逐条复现）：
 
 | 门禁 / 基准 | 实测结果 | 复现命令 |
@@ -159,7 +177,7 @@ cargo run --release -p ad-mcp -- init --write
 | 前端壳体与 60fps 长文交互 | 零前端框架（**93.0 kB gzip**）；50k 总 DOM **2,904 节点**（侧栏恒定虚拟化为 22 行 / 115 节点），单次裁决点击 p50 **1.8 ms JS / 8.1 ms TaskDuration**（100k 为 **2.0 ms / 9.4 ms**） | `pnpm --dir web run build` + `node web/tests/e2e.mjs` |
 | `holdout v1–v5`（165 组对照） | **165/165（100% 召回），0% 误报，0 泄露**（含 v5 27 组高难度隐式改写） | `node fixtures/eval/holdout.mjs [--v2..--v5]` |
 | 结构化事实关系与双语评测 | `fact_relations` **900/900 拦截，0 泄露**；`score_eval` 80 条中英样本 **F1 = 100%，FPR = 0%**；31,798 字真实长文噪音压测 **0.00 误报 / 万字** | `fixtures/eval/{fact_relations,score_eval,real_world_check}.mjs` |
-| 预览与导出一致性 + 复杂 OOXML | 50k `.docx` 全部 **554 处改动逐字节一致**；128 轮 `proptest` 覆盖嵌套/合并表格、既有 `w:ins`/`w:del`、页眉/脚注、OMML 公式、文本框与非 UTF-8 ZIP 媒体名，零 XML 损毁；Chrome E2E **14/14 场景通过，0 控制台错误** | `preview_export_parity.mjs` + `cargo test` + `web/tests/e2e.mjs` |
+| 预览与导出一致性 + 复杂 OOXML | 50k `.docx` 全部 **554 处改动逐字节一致**；128 轮 `proptest` 覆盖嵌套/合并表格、既有 `w:ins`/`w:del`、页眉/脚注、OMML 公式、文本框与非 UTF-8 ZIP 媒体名，零 XML 损毁；Chrome E2E **16/16 场景通过，0 控制台错误** | `preview_export_parity.mjs` + `cargo test` + `web/tests/e2e.mjs` |
 
 关于我们为什么删掉双栏、前端框架和后端，以及确定性本地规则和外部 AI 复核怎么划清界线，都在 [产品与架构思考手记](docs/PRODUCT_THINKING.md) 里摊开写了；历史分阶段性能与对比记录见 [架构实测日志](docs/architecture-measurements.md)。
 
@@ -187,7 +205,7 @@ web/
 ├── src/         # 零运行时依赖 TypeScript 工作台（单面正文流、22 行虚拟化侧栏、IndexedDB 多标签冲突锁）
 ├── public/      # 离线 PWA manifest、同源 Service Worker 与品牌图标
 ├── scripts/     # build_offline.mjs（内嵌 WASM 的零依赖单文件离线 HTML 打包脚本）
-└── tests/       # e2e.mjs（14 场景 Chrome CDP 回归）与长文性能基准
+└── tests/       # e2e.mjs（16 场景 Chrome CDP 回归）与长文性能基准
 fixtures/eval/   # holdout v1–v5、事实关系、双语评测、长文噪音与 50k 预览导出一致率门禁
 ```
 
@@ -236,5 +254,4 @@ node web/tests/e2e.mjs
 ## 开源许可与相关文档
 
 - 本仓库（`timnie/verdict-margin`）以 [MIT License](LICENSE) 完整开源。
-- [`timnie/acceptance-desk-public`](https://github.com/timnie/acceptance-desk-public) 为历史 v1 只读基线仓，仅保留作回归与性能对照。
 - 延伸阅读：[产品与架构思考手记](docs/PRODUCT_THINKING.md) · [产品规格与验收门禁](docs/SPEC.md) · [架构实测日志](docs/architecture-measurements.md) · [更新日志](CHANGELOG.md) · [贡献指南](CONTRIBUTING.md) · [安全与隐私说明](SECURITY.md) · [CI 配置](.github/workflows/ci.yml)

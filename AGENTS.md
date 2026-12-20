@@ -1,7 +1,5 @@
 # Engineering Charter
 
-> Read-only baseline oracle (v1): `https://github.com/timnie/acceptance-desk-public` (use for historical regressions and benchmarks only, never as an architecture or UX ceiling).
-
 ## Core Principles
 
 - **Own the Problem, Not the First Draft**: Push back candidly when a proposed design is suboptimal, over-engineered, or reinvents a wheel. Back counter-proposals with runnable prototypes, counterexamples, or empirical measurements, never abstract essays.

@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 148" width="880" height="148" role="img" aria-label="Verdict Margin">
+  <defs>
+    <linearGradient id="ruleL-light" x1="120" y1="0" x2="412" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d8d2c6" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#d8d2c6" stop-opacity="0.95"/>
+    </linearGradient>
+    <linearGradient id="ruleR-light" x1="468" y1="0" x2="760" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d8d2c6" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#d8d2c6" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="eyL-light" x1="44" y1="0" x2="152" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d8d2c6" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#d8d2c6" stop-opacity="0.85"/>
+    </linearGradient>
+    <linearGradient id="eyR-light" x1="728" y1="0" x2="836" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#d8d2c6" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#d8d2c6" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Subtle architectural top hairline -->
+  <rect x="120" y="13.5" width="292" height="1" fill="url(#ruleL-light)"/>
+  <circle cx="431" cy="14" r="2.2" fill="#d97706"/>
+  <circle cx="449" cy="14" r="2.2" fill="#10b981"/>
+  <rect x="468" y="13.5" width="292" height="1" fill="url(#ruleR-light)"/>
+
+  <!-- Optically centered signature mark + editorial wordmark lockup -->
+  <g transform="translate(246, 32)">
+    <!-- Signature Mark (prose lines | amber margin rule | settled emerald verdict check) -->
+    <rect x="0" y="2" width="54" height="54" rx="13" fill="#faf7f0" stroke="#dfd9cc" stroke-width="1.4"/>
+    <path d="M11.5 19.5h15.5M11.5 29h15.5M11.5 38.5h10.5" fill="none" stroke="#1c1b19" stroke-width="2.6" stroke-linecap="round"/>
+    <line x1="32.5" y1="13" x2="32.5" y2="45" stroke="#d97706" stroke-width="1.8" stroke-linecap="round" opacity="0.9"/>
+    <circle cx="41.8" cy="18.5" r="2.2" fill="#c2492a"/>
+    <path d="M36.8 31.8l3.5 3.7 6.2-8.4" fill="none" stroke="#059669" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- Editorial Serif Wordmark -->
+    <text x="72" y="44" font-family='"New York", "Iowan Old Style", Charter, Georgia, "Times New Roman", serif' font-size="47" font-weight="600" letter-spacing="-0.02em" fill="#181715">Verdict Margin</text>
+  </g>
+
+  <!-- Minimal technical eyebrow below lockup -->
+  <g transform="translate(0, 118)">
+    <rect x="44" y="-4.5" width="108" height="1" fill="url(#eyL-light)"/>
+    <text x="440" y="0" text-anchor="middle" font-family='ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace' font-size="11.2" font-weight="500" letter-spacing="0.13em" fill="#787268">LOCAL-FIRST MANUSCRIPT ADJUDICATION  ·  RUST / WASM  ·  SAFEDEFAULT</text>
+    <rect x="728" y="-4.5" width="108" height="1" fill="url(#eyR-light)"/>
+  </g>
+
+  <!-- Subtle bottom architectural accent -->
+  <rect x="410" y="136" width="28" height="2.5" rx="1.25" fill="#d97706" opacity="0.88"/>
+  <rect x="442" y="136" width="28" height="2.5" rx="1.25" fill="#10b981" opacity="0.88"/>
+</svg>

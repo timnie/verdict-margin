@@ -67,6 +67,12 @@ Anthropic 在 Skill Creator 2.0 里给出过一个很清醒的思路：别靠感
 
 Verdict Margin 把这套范式拆成了内外两层闭环，而且全部落在了真实代码里。
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="hitl-loop-zh-dark.svg">
+  <source media="(prefers-color-scheme: light)" srcset="hitl-loop-zh-light.svg">
+  <img alt="Verdict Margin Human-in-the-Loop 与 Anthropic Skill Creator 2.0 双循环架构图" src="hitl-loop-zh-light.svg" width="100%">
+</picture>
+
 ### 外循环：作者的每次退回，自动蒸馏成活的 `SKILL.md`
 
 你在审阅台里做的每一笔裁决（无论是整句退回，还是句内局部撤销某一个片段 `Decision::PartialRevert`），不会在随手点错时立刻污染规则表；只有在你明确点击「将本轮记入规则」或推进到下一轮时，才会按整轮最终结果写入 `PersonalRulebook`（`crates/ad-core/src/workspace.rs`），而划词「存为规则」或点「标为误报」则会即时更新规则本。同时我们也没有做成“退回一次就永久封杀”，因为那样三轮下来规则表就会变成一坨误报垃圾。
