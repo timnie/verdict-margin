@@ -485,18 +485,22 @@ async function drainPersistQueue(): Promise<void> {
       origDocxHash: origDocxHash ?? undefined, revDocxHash: revDocxHash ?? undefined,
       updatedAt: Date.now(),
     }));
-    if (state.sessionEpoch !== job.epoch || !res) continue;
-    if (!res.ok) {
-      pendingPersist = null;
-      enterTabConflict(false);
-      for (const rb of [...job.rollbacks].reverse()) rb();
-      renderAll(false);
-      showToast(tr(state.locale, 'conflictBlockedToast'));
-      return;
+    if (!res) continue;
+    if (res.ok) {
+      if (state.round && roundKey() === job.key && !state.meta.isBuiltInSample) {
+        state.roundRev = Math.max(state.roundRev, res.rev);
+        state.lastSaved = res.record;
+      }
+      broadcastTabSync({ type: 'round-saved', key: job.key, rev: res.rev });
+      continue;
     }
-    state.roundRev = res.rev;
-    state.lastSaved = res.record;
-    broadcastTabSync({ type: 'round-saved', key: job.key, rev: res.rev });
+    if (state.sessionEpoch !== job.epoch) continue;
+    pendingPersist = null;
+    enterTabConflict(false);
+    for (const rb of [...job.rollbacks].reverse()) rb();
+    renderAll(false);
+    showToast(tr(state.locale, 'conflictBlockedToast'));
+    return;
   }
 }
 

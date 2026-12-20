@@ -591,15 +591,23 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   assert.ok(virtCheck.midDomCount > 0 && virtCheck.midDomCount <= 40, `virtualized mid-scroll DOM count must be 1..40, got ${virtCheck.midDomCount}`);
   assert.ok(virtCheck.midFirstCid > virtCheck.topFirstCid, `virtualized window did not advance on scroll (${virtCheck.topFirstCid} -> ${virtCheck.midFirstCid})`);
 
-  // 14. Regression: 标为误报 (false positive) as final action before reload must persist Accepted verdict
+  // 14. Regression: rapid verdict immediately followed by 标为误报 (zero pause) must persist both without false tab conflict
   await evalJs(`document.getElementById('clear-local-btn').click()`);
   await sleep(150);
   await evalJs(`document.getElementById('confirm-ok-btn').click()`);
   await sleep(350);
   const fpOrigDocx = join(tmp, 'fp-orig.docx');
   const fpRevDocx = join(tmp, 'fp-rev.docx');
-  makeDocx(fpOrigDocx, ['附录汇总', '本研究在附录中汇总了各分中心的问卷回收明细。']);
-  makeDocx(fpRevDocx, ['附录汇总', '值得注意的是，本研究在附录中汇总了各分中心的问卷回收明细。']);
+  makeDocx(fpOrigDocx, [
+    '附录汇总',
+    '样本量为 412 人，周期 12 周。',
+    '本研究在附录中汇总了各分中心的问卷回收明细。',
+  ]);
+  makeDocx(fpRevDocx, [
+    '附录汇总',
+    '样本量为 421 人，周期 12 周。',
+    '值得注意的是，本研究在附录中汇总了各分中心的问卷回收明细。',
+  ]);
   const fpDoc = await cdp.send('DOM.getDocument', { depth: -1 });
   const fpOrigIn = await cdp.send('DOM.querySelector', { nodeId: fpDoc.root.nodeId, selector: '#orig-file' });
   const fpRevIn = await cdp.send('DOM.querySelector', { nodeId: fpDoc.root.nodeId, selector: '#rev-file' });
@@ -608,21 +616,37 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   await sleep(400);
   await evalJs(`document.getElementById('run-audit-btn').click()`);
   await sleep(450);
-  await evalJs(`document.querySelector('.verdict-more-btn').click()`);
-  await sleep(150);
-  await evalJs(`[...document.querySelectorAll('.verdict-more-actions button')].find((b) => b.textContent.includes('标为误报')).click()`);
-  await sleep(500);
-  assert.equal(await evalJs(`document.querySelector('.unit-span[data-cid="0"]')?.dataset.state`), 'Accepted');
+  // Click verdict on cid 0, then IMMEDIATELY (zero sleep, while putRoundIfCurrent is in-flight) click 标为误报 on cid 1
+  const rapidRes = await evalJs(`(() => {
+    document.querySelector('.verdict-card [data-dock-role="keep"]').click();
+    const s1 = document.querySelector('.unit-span[data-cid="1"]');
+    if (!s1.classList.contains('is-active')) s1.click();
+    document.querySelector('.verdict-more-btn').click();
+    const fpBtn = [...document.querySelectorAll('.verdict-more-actions button')].find((b) => b.textContent.includes('标为误报'));
+    fpBtn.click();
+    return {
+      s0: document.querySelector('.unit-span[data-cid="0"]')?.dataset.state,
+      s1: document.querySelector('.unit-span[data-cid="1"]')?.dataset.state,
+    };
+  })()`);
+  await sleep(600);
+  assert.equal(rapidRes.s0, 'Rejected');
+  assert.equal(rapidRes.s1, 'Accepted');
+  assert.equal(await evalJs(`document.getElementById('conflict-banner').hidden`), true, 'rapid verdict + 标为误报 must not trigger false tab conflict');
+  assert.equal(await evalJs(`document.getElementById('toast-bar').textContent.includes('暂停写入')`), false, 'must not show conflict-blocked toast');
   await cdp.send('Page.reload');
   await sleep(500);
   await waitReady();
   await evalJs(`document.getElementById('landing-resume-btn').click()`);
   await sleep(500);
-  assert.equal(
-    await evalJs(`document.querySelector('.unit-span[data-cid="0"]')?.dataset.state`),
-    'Accepted',
-    '标为误报 (false positive) verdict must persist across reload even when it is the last action',
-  );
+  const fpAfterReload = await evalJs(`({
+    s0: document.querySelector('.unit-span[data-cid="0"]')?.dataset.state,
+    s1: document.querySelector('.unit-span[data-cid="1"]')?.dataset.state,
+    conflictHidden: document.getElementById('conflict-banner').hidden,
+  })`);
+  assert.equal(fpAfterReload.s0, 'Rejected', 'prior verdict before rapid 标为误报 must persist across reload');
+  assert.equal(fpAfterReload.s1, 'Accepted', '标为误报 (false positive) verdict must persist across reload even when it is the last action');
+  assert.equal(fpAfterReload.conflictHidden, true);
 
   // 15. True offline PWA reload & ?demo=partial after SW precache
   await cdp.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
